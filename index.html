@@ -27,13 +27,14 @@
         <p id="after"></p>
         <label class="row">Ingresos del mes <input id="income" inputmode="numeric" placeholder="Agregar"></label>
       </div>
+      <div id="history"></div>
       <button id="confirm" class="card row link" hidden></button>
       <div id="files"></div>
       <div id="dups"></div>
       <ul id="alerts" role="status"></ul>
       <div id="fixed"></div>
-      <div id="history"></div>
       <div id="coming"></div>
+      <div id="subs"></div>
       <h2>Por categoría</h2>
       <div id="donut" class="card"></div>
       <ul id="bars" class="card"></ul>
@@ -55,9 +56,14 @@
       <h2>Dónde está</h2>
       <ul id="accounts" class="card"></ul>
       <button id="addAccount" class="card row link">Agregar cuenta o inversión</button>
-      <h2>Meta</h2>
-      <div id="goal"></div>
+      <h2>Meta mensual</h2>
+      <div class="card"><label class="row">Ahorrar cada mes <input id="monthly" inputmode="numeric" placeholder="Agregar"></label></div>
+      <p id="monthlyNote" class="note"></p>
       <div id="balance"></div>
+      <h2>Fondos</h2>
+      <ul id="funds" class="card"></ul>
+      <button id="addFund" class="card row link">Agregar fondo</button>
+      <p id="fundsNote" class="note"></p>
     </section>
 
     <section data-tab="load" hidden>
@@ -86,6 +92,14 @@
       <h2>Límites mensuales</h2>
       <div id="budgets" class="card"></div>
       <p class="note" id="budgetNote"></p>
+      <div id="weeklyBox">
+        <h2>Resumen semanal</h2>
+        <div class="card">
+          <label class="row">Enviarme un correo los lunes <input type="checkbox" id="weekly" class="switch"></label>
+          <button id="sendNow" class="row link">Enviar uno ahora</button>
+        </div>
+        <p class="note">Llega a la misma cuenta de Google donde corre la app.</p>
+      </div>
       <h2>Cuenta</h2>
       <div class="card">
         <label class="stack">Tus nombres en transferencias propias, separados por coma<input id="ownNames"></label>

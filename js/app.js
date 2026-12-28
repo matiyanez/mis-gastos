@@ -1,6 +1,6 @@
 (() => {
   const { parseEmail, parseStatementLines, isEmptyStatement, parseStatementRows, mergeStatement, parsePending, mergePending, addEmail, possibleDuplicates, joinDuplicate,
-    incomeFor, expand, fixedStatus, forecast, outlook, BASICS, balances, savingsChange, goalPlan, compareSums, addMonths, budgetAlerts, classify, norm, bankOf, INTERNAL, UNCONFIRMED, CATEGORIES } = Core;
+    incomeFor, expand, fixedStatus, forecast, outlook, BASICS, balances, savingsChange, goalPlan, subscriptions, compareSums, addMonths, budgetAlerts, classify, norm, bankOf, INTERNAL, UNCONFIRMED, CATEGORIES } = Core;
   let onlyCat = null; // categoría elegida en Resumen para ver sus movimientos
   const KEY = 'gastos-v1';
   const $ = id => document.getElementById(id);
@@ -9,7 +9,7 @@
   function setData(d) {
     Object.keys(data).forEach(k => delete data[k]);
     Object.assign(data, { tx: [], seen: [] }, d);
-    data.settings = { clientId: '', ownNames: [], learned: {}, budgets: {}, incomes: {}, distinct: [], fixed: [], limit: 0, accounts: [], goal: null, ...data.settings };
+    data.settings = { clientId: '', ownNames: [], learned: {}, budgets: {}, incomes: {}, distinct: [], fixed: [], limit: 0, accounts: [], monthly: 0, funds: [], notSubs: [], ...data.settings };
     data.updated = { gmail: {}, statement: {}, ...data.updated }; // última carga correcta de cada fuente
   }
   const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
@@ -77,16 +77,16 @@
   }
 
   // ---------- Google Apps Script ----------
-  let rev = 0, dirty = false, saving = null, auto = false, files = [];
+  let rev = 0, dirty = false, saving = null, auto = false, weekly = false, files = [];
   const call = (fn, ...args) => new Promise((ok, fail) =>
     google.script.run.withSuccessHandler(ok).withFailureHandler(fail)[fn](...args));
 
   function applyCloud(r) {
     if (r.json) { setData(JSON.parse(r.json)); rev = r.rev; showSettings(); }
     data.updated.gmail = r.gmail;
-    auto = r.auto; files = r.files;
+    auto = r.auto; weekly = r.weekly; files = r.files;
     renderFiles();
-    $('auto').checked = auto;
+    $('auto').checked = auto; $('weekly').checked = weekly;
     render();
   }
 
@@ -332,6 +332,7 @@
     renderFixed(live, fixed, day);
     const ahead = outlook(all, data.settings.fixed, day, 6);
     renderComing(soon, ahead);
+    renderSubs(live ? subscriptions(all, data.settings.fixed, day, data.settings.notSubs) : []);
     renderDuplicates();
     renderUpdated();
     $('undo').hidden = !data.undo;
@@ -505,9 +506,29 @@
     $('coming').append(el('h2', 'Próximos meses'), card, el('p', notes.join(' '), 'note'));
   }
 
+  // Suscripciones: al tocar una se ven sus cobros o se descarta.
+  function renderSubs(list) {
+    $('subs').replaceChildren();
+    if (!list.length) return;
+    const card = el('ul', '', 'card'), total = list.reduce((s, x) => s + x.amount, 0);
+    card.append(...list.map(x => {
+      const li = el('li'), row = el('button', '', 'item'), info = el('div');
+      info.append(el('strong', pretty(x.merchant)), el('small', `${x.monthly ? 'Se cobra cada mes' : 'Posible suscripción'} · último: ${Number(x.date.slice(8))} ${short(x.date.slice(0, 7))}`));
+      row.append(info, el('b', money(x.amount)));
+      row.onclick = run(async () => {
+        const keep = await ask(`${pretty(x.merchant)}: ${money(x.amount)} al mes son ${money(x.amount * 12)} al año.\n¿Es una suscripción?`, { yes: 'Ver cobros', no: 'No es' });
+        if (keep) { onlyCat = null; $('search').value = pretty(x.merchant); render(); show('moves'); }
+        else if (keep === false) { data.settings.notSubs.push(x.key); render(); status('Ya no aparecerá en suscripciones.'); await save(); }
+      });
+      li.append(row);
+      return li;
+    }));
+    $('subs').append(el('h2', 'Suscripciones'), card, el('p', `Cerca de ${money(total)} al mes, ${money(total * 12)} al año.`, 'note'));
+  }
+
   // ---------- Ahorro ----------
   function renderAccounts(counted, day) {
-    const { accounts, goal, incomes } = data.settings, month = day.slice(0, 7), total = accounts.reduce((s, a) => s + a.amount, 0);
+    const { accounts, monthly, funds, incomes } = data.settings, month = day.slice(0, 7), total = accounts.reduce((s, a) => s + a.amount, 0);
     $('savedTotal').textContent = money(total);
     // Meses completos con ingreso anotado: sirven para el promedio; el mes en curso y el primero a medias, no.
     const first = data.tx.map(t => t.date).sort()[0] || day, whole = m => m < month && (m > first.slice(0, 7) || Number(first.slice(8)) <= 3);
@@ -527,21 +548,31 @@
     }));
     if (!accounts.length) $('accounts').append(el('li', 'Aún no agregas ninguna.', 'empty'));
 
-    const card = el('div', '', 'card');
-    if (goal) {
-      const { left, months, perMonth, late } = goalPlan(goal, total, day), box = el('button', '', 'goal'), track = el('span', '', 'track'), fill = el('i'), head = el('span', '', 'line');
-      const until = monthName(goal.date.slice(0, 7)).toLowerCase(), pace = full.length ? avg('left') : 0;
-      fill.style.width = Math.min(100, total / goal.amount * 100) + '%'; track.append(fill);
-      head.append(el('strong', goal.name), el('b', Math.floor(total / goal.amount * 100) + '%'));
-      box.append(head, track, el('small', !left ? `Meta cumplida: ${money(goal.amount)}.` : late ? `Te faltaron ${money(left)} de ${money(goal.amount)}. Toca para cambiar la fecha.`
-        : `Faltan ${money(left)} de ${money(goal.amount)}. ${months === 1 ? `Hay que juntarlos de aquí a ${until}.` : `Son ${money(perMonth)} al mes hasta ${until}.`}${full.length ? ` En promedio te quedan ${money(pace)}: ${pace >= perMonth ? 'vas bien.' : 'no alcanza a ese ritmo.'}` : ''}`));
-      box.onclick = run(editGoal); card.append(box);
-    } else { const b = el('button', 'Definir meta de ahorro', 'row link'); b.onclick = run(editGoal); card.append(b); }
-    $('goal').replaceChildren(card);
+    // Meta mensual: cómo va el mes y cuántas veces se cumplió antes.
+    $('monthly').value = monthly ? monthly.toLocaleString('es-CL') : '';
+    const live = rows.find(b => b.month === month), met = full.filter(b => b.left >= monthly).length, goalText = [];
+    if (monthly && live) goalText.push(live.left >= monthly ? `Este mes te quedan ${money(live.left)}: vas cumpliendo.` : `Este mes te quedan ${money(live.left)}: ${money(monthly - live.left)} menos que tu meta.`,
+      live.income > monthly ? `Para lograrla, gasta hasta ${money(live.income - monthly)} en el mes.` : 'Tu ingreso del mes no alcanza para esta meta.');
+    if (monthly && full.length) goalText.push(`La cumpliste en ${met} de ${full.length} meses anteriores.`);
+    $('monthlyNote').textContent = goalText.join(' ') || (monthly ? 'Anota tus ingresos del mes en Resumen para ver si la cumples.' : 'Cuánto quieres que te quede cada mes.');
+
+    // Fondos: plata del ahorro reservada para un gasto grande.
+    const plans = funds.map(f => ({ f, plan: goalPlan(f, f.saved || 0, day) })).sort((a, b) => a.f.date.localeCompare(b.f.date));
+    $('funds').replaceChildren(...plans.map(({ f, plan: { left, perMonth, late, months } }) => {
+      const li = el('li'), box = el('button', '', 'goal'), track = el('span', '', 'track'), fill = el('i'), head = el('span', '', 'line'), until = monthName(f.date.slice(0, 7)).toLowerCase();
+      fill.style.width = Math.min(100, (f.saved || 0) / f.amount * 100) + '%'; track.append(fill);
+      head.append(el('strong', f.name), el('b', `${money(f.saved || 0)} de ${money(f.amount)}`));
+      box.append(head, track, el('small', !left ? `Listo para ${until}.` : late ? `Faltaron ${money(left)}. Toca para cambiar la fecha.` : `Aparta ${money(perMonth)}${months > 1 ? ' al mes' : ''} hasta ${until}.`));
+      box.onclick = run(() => editFund(f)); li.append(box);
+      return li;
+    }));
+    if (!funds.length) $('funds').append(el('li', 'Aún no tienes fondos.', 'empty'));
+    const set = plans.reduce((s, x) => s + (x.plan.late ? 0 : x.plan.perMonth), 0);
+    $('fundsNote').textContent = set ? `En total, aparta ${money(set)} al mes. Es parte de tu ahorro, no un gasto.` : 'Para gastos grandes, como un viaje: junta un poco cada mes. Es parte de tu ahorro total.';
 
     $('balance').replaceChildren(el('h2', 'Lo que te queda cada mes'));
     if (!rows.length) return $('balance').append(el('p', 'Anota tus ingresos del mes en Resumen para ver si ahorras o quedas en negativo.', 'note'));
-    const up = Math.max(0, ...rows.map(b => b.left)), down = Math.max(0, ...rows.map(b => -b.left)), scale = 100 / Math.max(1, up + down);
+    const up = Math.max(0, monthly, ...rows.map(b => b.left)), down = Math.max(0, ...rows.map(b => -b.left)), scale = 100 / Math.max(1, up + down);
     const chart = el('div', '', 'card'), columns = el('div', '', 'columns balance');
     columns.append(...rows.map(({ month: m, income, spent, left }) => {
       const b = el('button'), top = el('span', '', 'up'), low = el('span', '', 'down'), bar = el('i', '', left < 0 ? 'minus' : 'plus'), label = el('span', Math.round(left / 1000).toLocaleString('es-CL'));
@@ -551,8 +582,12 @@
       b.append(top, low, el('small', short(m))); b.onclick = () => { $('month').value = m; render(); show('home'); };
       return b;
     }));
+    if (monthly) {
+      const line = el('div', '', 'cap goalLine');
+      line.style.bottom = `calc(var(--base) + ${(down ? down * scale + 20 : 0) + monthly * scale}px)`; columns.append(line);
+    }
     chart.append(columns);
-    const notes = ['Ingreso menos gasto, en miles de pesos.', full.length && `Promedio de ${full.map(b => short(b.month)).join(', ')}: ${money(avg('left'))}.`,
+    const notes = ['Ingreso menos gasto, en miles de pesos.', monthly && `Línea punteada: tu meta de ${money(monthly)}.`, full.length && `Promedio de ${full.map(b => short(b.month)).join(', ')}: ${money(avg('left'))}.`,
       rows.some(b => b.month === month) && `${monthName(month)} sigue en curso.`].filter(Boolean);
     $('balance').append(chart, el('p', notes.join(' '), 'note'));
   }
@@ -574,13 +609,15 @@
     render(); status('Ahorro actualizado.'); await save();
   }
 
-  async function editGoal() {
-    const { goal } = data.settings;
-    const v = await form('Meta de ahorro', { name: { label: 'Nombre', value: goal?.name, placeholder: 'Ej.: fondo de emergencia' }, amount: { label: 'Total que quieres tener', numeric: true, value: goal?.amount.toLocaleString('es-CL') },
-      date: { label: 'Para cuándo', type: 'date', value: goal?.date } }, { remove: goal && 'Eliminar meta' });
+  async function editFund(f) {
+    const v = await form(f ? f.name : 'Agregar fondo', { name: { label: 'Nombre', value: f?.name, placeholder: 'Ej.: vacaciones' }, amount: { label: 'Cuánto necesitas', numeric: true, value: f?.amount.toLocaleString('es-CL') },
+      saved: { label: 'Ya aparté', numeric: true, optional: true, placeholder: '0', value: f?.saved ? f.saved.toLocaleString('es-CL') : '' }, date: { label: 'Para cuándo', type: 'date', value: f?.date } }, { remove: f && 'Eliminar fondo' });
     if (!v) return;
-    data.settings.goal = v === 'quitar' ? null : v;
-    render(); status(v === 'quitar' ? 'Meta eliminada.' : 'Meta guardada.'); await save();
+    const list = data.settings.funds;
+    if (v === 'quitar') data.settings.funds = list.filter(x => x.id !== f.id);
+    else if (f) data.settings.funds = list.map(x => x.id === f.id ? { ...v, id: f.id } : x);
+    else list.push({ ...v, id: crypto.randomUUID() });
+    render(); status(v === 'quitar' ? 'Fondo eliminado.' : 'Fondo guardado.'); await save();
   }
 
   // ---------- Formularios ----------
@@ -773,7 +810,7 @@
   }
 
   // ---------- Eventos ----------
-  const run = fn => async (...a) => { try { await fn(...a); } catch (e) { status('Error: ' + e.message); $('auto').checked = auto; } };
+  const run = fn => async (...a) => { try { await fn(...a); } catch (e) { status('Error: ' + e.message); $('auto').checked = auto; $('weekly').checked = weekly; } };
   $('since').max = today();
   $('since').value = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
   $('sync').onclick = run(cloud ? syncCloud : sync);
@@ -781,6 +818,18 @@
     applyCloud(await call('setAuto', !auto, rev));
     status(auto ? 'Revisaré tu correo cada hora, aunque la app esté cerrada.' : 'Revisión automática desactivada.');
   });
+  $('weekly').onchange = run(async () => {
+    applyCloud(await call('setWeekly', !weekly, rev));
+    status(weekly ? 'Te escribiré cada lunes en la mañana.' : 'Resumen semanal desactivado.');
+  });
+  $('sendNow').onclick = run(async () => {
+    status('Enviando…');
+    if ((dirty || saving) && !await saveCloud()) return;
+    const to = await call('sendWeekly');
+    status(to ? `Enviado a ${to}.` : 'Aún no hay gastos que resumir.');
+  });
+  $('monthly').onchange = () => { data.settings.monthly = digits($('monthly').value); save(); render(); };
+  $('addFund').onclick = run(() => editFund());
   $('month').onchange = render;
   for (const [id, step] of [['prev', 1], ['next', -1]]) {
     $(id).append(svg(Icons.ui[id]));
@@ -851,7 +900,7 @@
     save(); showSettings(); render(); status('Respaldo restaurado. Puedes deshacerlo en Ajustes.');
   });
   $('clientId').parentElement.hidden = cloud;
-  $('autoRow').hidden = !cloud;
+  $('autoRow').hidden = $('weeklyBox').hidden = !cloud;
   setData(cloud ? {} : JSON.parse(localStorage.getItem(KEY) || '{}'));
   showSettings(); render(); show('home');
   if (cloud) {

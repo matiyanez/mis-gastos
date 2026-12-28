@@ -45,9 +45,12 @@ function state_(knownRev) {
   return {
     rev, json: rev === knownRev ? null : JSON.stringify(value || {}),
     gmail: mail.last, files: mail.files,
-    auto: ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'syncHourly'),
+    auto: active_('syncHourly'), weekly: active_('sendWeekly'),
   };
 }
+
+const active_ = fn => ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === fn);
+const stop_ = fn => ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === fn).forEach(t => ScriptApp.deleteTrigger(t));
 
 // ---------- Llamadas desde la página ----------
 function loadData(knownRev) { return locked_(() => state_(knownRev)); }
@@ -65,9 +68,26 @@ function syncNow(since) {
 }
 
 function setAuto(on, rev) {
-  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'syncHourly').forEach(t => ScriptApp.deleteTrigger(t));
+  stop_('syncHourly');
   if (on) ScriptApp.newTrigger('syncHourly').timeBased().everyHours(1).create();
   return loadData(rev);
+}
+
+// ---------- Resumen semanal ----------
+function setWeekly(on, rev) {
+  stop_('sendWeekly');
+  if (on) ScriptApp.newTrigger('sendWeekly').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(8).create();
+  return loadData(rev);
+}
+
+// Solo se envía a la propia cuenta: la dirección no viene de la página.
+function sendWeekly() {
+  const data = read_('data').value;
+  if (!data || !data.tx.length) return null;
+  const to = Gmail.Users.getProfile('me').emailAddress;
+  const { subject, text } = Core.weeklySummary(data, Utilities.formatDate(new Date(), 'America/Santiago', 'yyyy-MM-dd'));
+  MailApp.sendEmail(to, subject, text + '\n\nAbrir la app: ' + ScriptApp.getService().getUrl());
+  return to;
 }
 
 // ---------- Gmail ----------

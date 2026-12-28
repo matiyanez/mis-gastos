@@ -74,3 +74,17 @@ test('la revisión automática se activa una sola vez y agrega movimientos', () 
   assert.equal(JSON.parse(g.run.loadData(-1).json).tx.length, 1);
   assert.equal(g.run.setAuto(false, -1).auto, false);
 });
+
+test('resumen semanal: se activa, se envía solo a la propia cuenta y no toca la revisión por hora', () => {
+  const g = fake([transfer('a', '50.000')]);
+  assert.equal(g.run.sendWeekly(), null);
+  g.run.syncNow(SINCE); g.run.setAuto(true, 0);
+  assert.equal(g.run.setWeekly(true, 0).weekly, true);
+  assert.equal(g.run.setWeekly(true, 0).auto, true);
+  assert.equal(g.triggers().length, 2);
+  g.run.sendWeekly();
+  assert.equal(g.sent[0].to, 'prueba@example.com');
+  assert.match(g.sent[0].body, /\$50\.000[\s\S]*https:\/\/example\.com\/exec/);
+  assert.equal(g.run.setWeekly(false, 0).weekly, false);
+  assert.equal(g.triggers().length, 1);
+});

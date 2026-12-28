@@ -7,6 +7,7 @@ module.exports = function fake(mails) {
   const buf = b => typeof b === 'string' ? Buffer.from(b) : Buffer.from(b.map(x => x & 255));
   const blob = (b, type) => ({ type, getBytes: () => signed(buf(b)), getDataAsString: () => buf(b).toString('utf8') });
   let triggers = [];
+  const sent = [];
   const store = {
     getProperties: () => ({ ...props }), getProperty: k => props[k] ?? null,
     setProperty: (k, v) => { props[k] = String(v); }, setProperties: o => Object.assign(props, o),
@@ -23,6 +24,7 @@ module.exports = function fake(mails) {
     PropertiesService: { getUserProperties: () => store },
     LockService: { getUserLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: {
+      formatDate: d => d.toISOString().slice(0, 10),
       newBlob: blob, base64Encode: b => buf(b).toString('base64'), base64Decode: s => signed(Buffer.from(s, 'base64')),
       base64DecodeWebSafe: s => signed(Buffer.from(s, 'base64url')),
       gzip: b => blob(signed(zlib.gzipSync(buf(b.getBytes())))),
@@ -30,8 +32,11 @@ module.exports = function fake(mails) {
     },
     ScriptApp: {
       getProjectTriggers: () => triggers, deleteTrigger: t => { triggers = triggers.filter(x => x !== t); },
-      newTrigger: fn => ({ timeBased: () => ({ everyHours: () => ({ create: () => triggers.push({ getHandlerFunction: () => fn }) }) }) }),
+      newTrigger: fn => ({ timeBased: () => ({ everyHours: () => ({ create: () => triggers.push({ getHandlerFunction: () => fn }) }),
+        onWeekDay: () => ({ atHour: () => ({ create: () => triggers.push({ getHandlerFunction: () => fn }) }) }) }) }),
+      WeekDay: { MONDAY: 'MONDAY' }, getService: () => ({ getUrl: () => 'https://example.com/exec' }),
     },
+    MailApp: { sendEmail: (to, subject, body) => sent.push({ to, subject, body }) },
     Gmail: { Users: {
       getProfile: () => ({ emailAddress: 'prueba@example.com' }),
       Messages: {
@@ -43,5 +48,5 @@ module.exports = function fake(mails) {
   });
   const code = build()['Codigo.gs'];
   vm.runInContext(code, ctx);
-  return { run: ctx, triggers: () => triggers, total: () => Object.entries(props).reduce((s, [k, v]) => s + k.length + v.length, 0), largest: () => Math.max(...Object.values(props).map(v => v.length)) };
+  return { run: ctx, triggers: () => triggers, sent, total: () => Object.entries(props).reduce((s, [k, v]) => s + k.length + v.length, 0), largest: () => Math.max(...Object.values(props).map(v => v.length)) };
 };

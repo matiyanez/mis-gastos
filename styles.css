@@ -65,6 +65,7 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
 .balance .up,.balance .down{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}.balance .up{justify-content:flex-end;border-bottom:1px solid var(--soft)}
 .balance i{opacity:1!important}.balance .plus{background:var(--good)}.balance .minus{background:var(--bad);border-radius:0 0 4px 4px}
 #savedInfo{margin-bottom:16px!important}.amount{font-size:clamp(32px,11vw,44px)!important}
+.cap.goalLine{border-color:var(--tint)}.balance .up span{position:relative;z-index:1;background:var(--card);padding:0 2px}
 .goal{display:block;width:100%;padding:14px 16px;text-align:left}.goal .track{display:block;margin:8px 0}
 .columns .pile{flex:none;width:70%;max-width:44px;display:flex;flex-direction:column;gap:2px}.columns .pile i{width:100%;max-width:none;opacity:1;border-radius:0}.columns .pile i:first-child{border-radius:4px 4px 0 0}
 .columns .pile .fixed,.dot.fixed{background:var(--s1)}.columns .pile .quota,.dot.quota{background:var(--s2)}.columns .pile .basic,.dot.basic{background:var(--s3)}
@@ -73,3 +74,4 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
 @media (max-width:599px){#period{width:100%}#add{margin-left:auto}}
 @media (min-width:600px){.sheet{margin:auto;border-radius:18px}.grid{grid-template-columns:repeat(3,1fr)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+#history:not(:empty){margin-bottom:20px}

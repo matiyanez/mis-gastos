@@ -324,3 +324,24 @@ test('ahorro: lo que queda por mes, cambio del total y plan para la meta', () =>
   assert.equal(C.goalPlan({ amount: 1000, date: '2026-11-30' }, 400, '2026-12-28').late, true);
   assert.equal(C.goalPlan({ amount: 100, date: '2026-11-30' }, 400, '2026-12-28').left, 0);
 });
+
+test('suscripciones: cobro mensual parecido, no un comercio al que se va seguido', () => {
+  const g = (date, amount, merchant) => ({ cat: 'Otros', t: { type: 'gasto', date, amount, merchant } });
+  const rows = [g('2026-10-11', 9000, 'Reloj'), g('2026-11-11', 9100, 'Reloj'), g('2026-12-11', 9500, 'Reloj'),
+    ...['10-13', '10-20', '11-02', '11-16', '11-24', '12-07', '12-14'].map(d => g('2026-' + d, 2500, 'Bus')),
+    g('2026-12-08', 5000, 'NETFLIX'), g('2026-08-08', 5000, 'Spotify'), g('2026-12-05', 300, 'Arrendador')];
+  assert.deepEqual(C.subscriptions(rows, [], '2026-12-28').map(x => [x.merchant, x.amount, x.monthly]), [['Reloj', 9500, true], ['NETFLIX', 5000, false]]);
+  assert.deepEqual(C.subscriptions(rows, [], '2026-12-28', ['netflix', 'reloj']), []);
+});
+
+test('resumen semanal: semana, límite, avisos y pagos que vienen aunque cambie el mes', () => {
+  const g = (date, amount, merchant, more) => ({ id: date + merchant, origin: 'correo', type: 'gasto', method: 'X', date, amount, merchant, ...more });
+  const { subject, text } = C.weeklySummary({ tx: [g('2026-12-10', 60000, 'Tienda', { split: 3 }), g('2026-12-22', 1200000, 'Pizza'), g('2026-12-28', 700, 'Raro')],
+    settings: { limit: 1000000, budgets: { 'Comida y bebida': 1000000 }, fixed: [{ key: 'casa', name: 'Casa', amount: 300000, day: 3 }] } }, '2026-12-28');
+  assert.equal(subject, 'Tus gastos: $1.200.000 en los últimos 7 días');
+  assert.match(text, /\(21-12 al 27-12\)/);
+  assert.match(text, /llevas \$1\.220\.700 de un límite de \$1\.000\.000\. Te pasaste por \$220\.700/);
+  assert.match(text, /Comida y bebida: te pasaste por \$200\.000/);
+  assert.match(text, /- 03-01 Casa: \$300\.000/);
+  assert.match(text, /2 gastos del mes por confirmar/);
+});

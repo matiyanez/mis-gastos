@@ -407,6 +407,51 @@
     return { left, months, perMonth: Math.ceil(left / months), late: left > 0 && goal.date < date };
   }
 
+  // Cobros que se repiten cada mes por un monto parecido, y servicios que suelen ser suscripción.
+  const SERVICES = /netflix|spotify|disney|prime video|youtube|hbo|apple\.com\/bill|icloud|google one|openai|chatgpt|claude|strava|crunchyroll|patreon|canva/;
+  function subscriptions(rows, fixed, date, dismissed = []) {
+    const days = (a, b) => (Date.parse(a) - Date.parse(b)) / 864e5, groups = {}, out = [];
+    for (const { t, cat } of rows) {
+      const key = norm(t.merchant);
+      if (t.type !== 'gasto' || t.installment || t.date > date || [INTERNAL, 'Comisiones bancarias'].includes(cat) || dismissed.includes(key) || (fixed || []).some(f => f.key === key)) continue;
+      (groups[key] ??= []).push(t);
+    }
+    for (const [key, list] of Object.entries(groups)) {
+      list.sort((a, b) => b.date.localeCompare(a.date));
+      if (days(date, list[0].date) > 40) continue; // ya no se cobra
+      const chain = [list[0]];
+      for (const t of list) {
+        const last = chain[chain.length - 1], gap = days(last.date, t.date);
+        if (gap >= 26 && gap <= 35 && Math.abs(t.amount - last.amount) <= 0.15 * last.amount) chain.push(t);
+      }
+      // Un comercio al que vas seguido puede calzar por casualidad: casi todas sus compras deben ser del ciclo.
+      const inside = list.filter(t => t.date >= chain[chain.length - 1].date).length, monthly = chain.length >= 3 && chain.length >= 0.7 * inside;
+      if (monthly || SERVICES.test(key)) out.push({ key, merchant: list[0].merchant, monthly, date: list[0].date,
+        amount: monthly ? list[0].amount : list.filter(t => days(date, t.date) <= 40).reduce((s, t) => s + t.amount, 0) });
+    }
+    return out.sort((a, b) => b.amount - a.amount);
+  }
+
+  // Resumen de la semana para enviar por correo: solo texto.
+  function weeklySummary(data, date) {
+    const s = data.settings || {}, money = n => (n < 0 ? '-$' : '$') + String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+$)/g, '.');
+    const shift = k => new Date(Date.parse(date) + k * 864e5).toISOString().slice(0, 10), nice = d => d.slice(8) + '-' + d.slice(5, 7);
+    const all = expand(data.tx).map(t => ({ t, cat: classify(t, s) })).filter(x => x.cat !== INTERNAL), done = all.filter(x => !x.t.projected || x.t.date <= date);
+    const sum = xs => xs.reduce((a, x) => a + x.t.amount, 0), group = xs => xs.reduce((o, x) => { o[x.cat] = (o[x.cat] || 0) + x.t.amount; return o; }, {});
+    const from = shift(-7), to = shift(-1), month = date.slice(0, 7), week = done.filter(x => x.t.date >= from && x.t.date <= to), now = done.filter(x => x.t.date.startsWith(month)), total = sum(now);
+    const lines = [`Últimos 7 días (${nice(from)} al ${nice(to)}): ${money(sum(week))}`];
+    lines.push(...Object.entries(group(week)).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, v]) => `- ${c}: ${money(v)}`), '');
+    lines.push(`En el mes llevas ${money(total)}${s.limit ? ` de un límite de ${money(s.limit)}. ${total > s.limit ? `Te pasaste por ${money(total - s.limit)}` : `Te quedan ${money(s.limit - total)}`}` : ''}.`);
+    const alerts = budgetAlerts(group(now), s.budgets);
+    if (alerts.length) lines.push('', 'Límites por categoría:', ...alerts.map(a => a.over ? `- ${a.cat}: te pasaste por ${money(a.spent - a.limit)}` : `- ${a.cat}: vas en ${Math.floor(a.spent / a.limit * 100)}%`));
+    const until = shift(7), due = [...new Set([month, until.slice(0, 7)])].flatMap(m => fixedStatus(s.fixed, now.map(x => x.t), m)).filter(f => f.left && f.date >= date && f.date <= until)
+      .map(f => ({ date: f.date, name: f.name, amount: f.left })).concat(all.filter(x => x.t.projected && x.t.date > date && x.t.date <= until).map(x => ({ date: x.t.date, name: `${x.t.merchant} (cuota ${x.t.installment.split('/').map(Number).join('/')})`, amount: x.t.amount })));
+    if (due.length) lines.push('', 'Por pagar en los próximos 7 días:', ...due.sort((a, b) => a.date.localeCompare(b.date)).map(d => `- ${nice(d.date)} ${d.name}: ${money(d.amount)}`));
+    const unsure = now.filter(x => x.cat === UNCONFIRMED).length;
+    if (unsure) lines.push('', `Tienes ${unsure} ${unsure === 1 ? 'gasto' : 'gastos'} del mes por confirmar.`);
+    return { subject: `Tus gastos: ${money(sum(week))} en los últimos 7 días`, text: lines.join('\n') };
+  }
+
   // Diferencia por categoría entre dos meses, de mayor a menor cambio.
   function compareSums(now, before) {
     return [...new Set([...Object.keys(now), ...Object.keys(before)])].map(cat => ({ cat, diff: (now[cat] || 0) - (before[cat] || 0) }))
@@ -448,7 +493,7 @@
   }
 
   const api = { parseEmail, parseStatementLines, isEmptyStatement, parseStatementRows, mergeStatement, parsePending, mergePending, addEmail, possibleDuplicates, joinDuplicate,
-    incomeFor, expand, fixedStatus, forecast, outlook, BASICS, balances, savingsChange, goalPlan, compareSums, addMonths, budgetAlerts, classify, norm, bankOf, htmlToText, GMAIL_QUERY, INTERNAL, UNCONFIRMED, CATEGORIES };
+    incomeFor, expand, fixedStatus, forecast, outlook, BASICS, balances, savingsChange, goalPlan, subscriptions, weeklySummary, compareSums, addMonths, budgetAlerts, classify, norm, bankOf, htmlToText, GMAIL_QUERY, INTERNAL, UNCONFIRMED, CATEGORIES };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);
 
@@ -499,9 +544,12 @@ function state_(knownRev) {
   return {
     rev, json: rev === knownRev ? null : JSON.stringify(value || {}),
     gmail: mail.last, files: mail.files,
-    auto: ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'syncHourly'),
+    auto: active_('syncHourly'), weekly: active_('sendWeekly'),
   };
 }
+
+const active_ = fn => ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === fn);
+const stop_ = fn => ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === fn).forEach(t => ScriptApp.deleteTrigger(t));
 
 // ---------- Llamadas desde la página ----------
 function loadData(knownRev) { return locked_(() => state_(knownRev)); }
@@ -519,9 +567,26 @@ function syncNow(since) {
 }
 
 function setAuto(on, rev) {
-  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'syncHourly').forEach(t => ScriptApp.deleteTrigger(t));
+  stop_('syncHourly');
   if (on) ScriptApp.newTrigger('syncHourly').timeBased().everyHours(1).create();
   return loadData(rev);
+}
+
+// ---------- Resumen semanal ----------
+function setWeekly(on, rev) {
+  stop_('sendWeekly');
+  if (on) ScriptApp.newTrigger('sendWeekly').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(8).create();
+  return loadData(rev);
+}
+
+// Solo se envía a la propia cuenta: la dirección no viene de la página.
+function sendWeekly() {
+  const data = read_('data').value;
+  if (!data || !data.tx.length) return null;
+  const to = Gmail.Users.getProfile('me').emailAddress;
+  const { subject, text } = Core.weeklySummary(data, Utilities.formatDate(new Date(), 'America/Santiago', 'yyyy-MM-dd'));
+  MailApp.sendEmail(to, subject, text + '\n\nAbrir la app: ' + ScriptApp.getService().getUrl());
+  return to;
 }
 
 // ---------- Gmail ----------

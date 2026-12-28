@@ -11,10 +11,10 @@ Corre en tu cuenta de Google, solo la abres tú y no necesita Client ID. Los dat
 2. **Configuración del proyecto** > activa **Mostrar el archivo de manifiesto "appsscript.json" en el editor**.
 3. En el editor, reemplaza el contenido de `Código.gs` por [`apps-script/Codigo.gs`](apps-script/Codigo.gs) y el de `appsscript.json` por [`apps-script/appsscript.json`](apps-script/appsscript.json).
 4. **+** > **HTML**, nombre `Index`, y pega [`apps-script/Index.html`](apps-script/Index.html). Guarda.
-5. **Implementar** > **Nueva implementación** > **Aplicación web**: ejecutar como **Yo**, acceso **Solo yo**. Autoriza: solo pide leer Gmail y crear la revisión automática.
+5. **Implementar** > **Nueva implementación** > **Aplicación web**: ejecutar como **Yo**, acceso **Solo yo**. Autoriza: pide leer Gmail, crear las tareas automáticas y enviarte a ti el resumen semanal.
 6. Abre el enlace que termina en `/exec`.
 
-Para actualizar: pega los archivos nuevos y en **Implementar > Administrar implementaciones** edita la actual con **Nueva versión** (así se mantiene el enlace).
+Para actualizar: pega los archivos nuevos (también `appsscript.json`, si cambió: Google pedirá autorizar de nuevo) y en **Implementar > Administrar implementaciones** edita la actual con **Nueva versión** (así se mantiene el enlace).
 
 Cartolas: envíalas a esa cuenta con el asunto `cartola` y el archivo adjunto. Al sincronizar, la app ofrece revisarlas; la clave del PDF se pide cada vez y no se guarda.
 
@@ -56,6 +56,8 @@ Los filtros solo reenvían lo que llega desde ese momento. No reenvíes a mano: 
 - **Ahorro**: anota tus ingresos de cada mes. El resultado solo es real si están todos tus gastos (también efectivo, débito y transferencias).
 - **Devoluciones**: con el botón + elige *Devolución*. Resta de su categoría en el mes en que la recibes.
 - **Ahorro**: anota a mano el saldo de cada cuenta o inversión y actualízalo cuando quieras; la app guarda un saldo por mes. No se conecta a bancos ni corredoras.
+- **Suscripciones**: se detectan cobros del mismo comercio, cada 26 a 35 días y por un monto parecido (3 veces o más), y algunos servicios conocidos. Puedes descartar las que no lo sean.
+- **Resumen semanal**: solo en Apps Script. Se activa en Ajustes y llega los lunes a tu propia cuenta.
 - **Por confirmar**: lo que la app no reconoce suma como gasto y queda ahí hasta que elijas su categoría.
 - **Límites**: el aviso aparece al abrir la app, desde el 80% del límite. No hay notificaciones al teléfono.
 - **Duplicados**: lo claro se une solo (mismo monto, ±3 días). Lo dudoso aparece en "Posibles duplicados" y decides tú.
