@@ -382,6 +382,30 @@
     }) };
   }
 
+  // Lo que quedó cada mes: ingreso anotado menos gasto. Sin ingreso anotado no se puede saber.
+  function balances(rows, incomes, months) {
+    return months.filter(m => incomes[m]).map(m => {
+      const spent = rows.filter(x => x.cat !== INTERNAL && x.t.date.startsWith(m)).reduce((s, x) => s + x.t.amount, 0);
+      return { month: m, income: incomes[m], spent, left: incomes[m] - spent };
+    });
+  }
+
+  // Cambio del ahorro frente al último saldo anterior al mes. Una cuenta recién agregada no cuenta como aumento.
+  function savingsChange(accounts, month) {
+    const diffs = accounts.map(a => {
+      const before = Object.keys(a.history || {}).filter(m => m < month).sort().pop();
+      return before ? a.amount - a.history[before] : null;
+    }).filter(d => d !== null);
+    return diffs.length ? diffs.reduce((a, b) => a + b, 0) : null;
+  }
+
+  // Cuánto falta para la meta y cuánto hay que juntar al mes, contando desde el mes en curso.
+  function goalPlan(goal, total, date) {
+    const [y, m] = goal.date.split('-').map(Number), [ty, tm] = date.split('-').map(Number);
+    const left = Math.max(0, goal.amount - total), months = Math.max(1, (y - ty) * 12 + m - tm);
+    return { left, months, perMonth: Math.ceil(left / months), late: left > 0 && goal.date < date };
+  }
+
   // Diferencia por categoría entre dos meses, de mayor a menor cambio.
   function compareSums(now, before) {
     return [...new Set([...Object.keys(now), ...Object.keys(before)])].map(cat => ({ cat, diff: (now[cat] || 0) - (before[cat] || 0) }))
@@ -423,6 +447,6 @@
   }
 
   const api = { parseEmail, parseStatementLines, isEmptyStatement, parseStatementRows, mergeStatement, parsePending, mergePending, addEmail, possibleDuplicates, joinDuplicate,
-    incomeFor, expand, fixedStatus, forecast, outlook, BASICS, compareSums, addMonths, budgetAlerts, classify, norm, bankOf, htmlToText, GMAIL_QUERY, INTERNAL, UNCONFIRMED, CATEGORIES };
+    incomeFor, expand, fixedStatus, forecast, outlook, BASICS, balances, savingsChange, goalPlan, compareSums, addMonths, budgetAlerts, classify, norm, bankOf, htmlToText, GMAIL_QUERY, INTERNAL, UNCONFIRMED, CATEGORIES };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

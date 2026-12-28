@@ -55,6 +55,7 @@ Los filtros solo reenvían lo que llega desde ese momento. No reenvíes a mano: 
 - Si un PDF no se reconoce, prueba Excel/CSV.
 - **Ahorro**: anota tus ingresos de cada mes. El resultado solo es real si están todos tus gastos (también efectivo, débito y transferencias).
 - **Devoluciones**: con el botón + elige *Devolución*. Resta de su categoría en el mes en que la recibes.
+- **Ahorro**: anota a mano el saldo de cada cuenta o inversión y actualízalo cuando quieras; la app guarda un saldo por mes. No se conecta a bancos ni corredoras.
 - **Por confirmar**: lo que la app no reconoce suma como gasto y queda ahí hasta que elijas su categoría.
 - **Límites**: el aviso aparece al abrir la app, desde el 80% del límite. No hay notificaciones al teléfono.
 - **Duplicados**: lo claro se une solo (mismo monto, ±3 días). Lo dudoso aparece en "Posibles duplicados" y decides tú.

@@ -46,6 +46,20 @@
       <div id="list"></div>
     </section>
 
+    <section data-tab="saving" hidden>
+      <div class="card hero">
+        <small>Ahorro total</small>
+        <p id="savedTotal" class="amount">$0</p>
+        <p id="savedInfo"></p>
+      </div>
+      <h2>Dónde está</h2>
+      <ul id="accounts" class="card"></ul>
+      <button id="addAccount" class="card row link">Agregar cuenta o inversión</button>
+      <h2>Meta</h2>
+      <div id="goal"></div>
+      <div id="balance"></div>
+    </section>
+
     <section data-tab="load" hidden>
       <h2>Correo</h2>
       <div class="card">
@@ -71,7 +85,7 @@
     <section data-tab="settings" hidden>
       <h2>Límites mensuales</h2>
       <div id="budgets" class="card"></div>
-      <p class="note">Te avisa en Resumen desde el 80% del límite.</p>
+      <p class="note" id="budgetNote"></p>
       <h2>Cuenta</h2>
       <div class="card">
         <label class="stack">Tus nombres en transferencias propias, separados por coma<input id="ownNames"></label>

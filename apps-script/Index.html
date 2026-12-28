@@ -35,7 +35,7 @@ textarea{display:block;width:100%;padding:14px 16px;resize:vertical}::placeholde
 .switch::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 5px #0004;transition:transform .2s}
 .switch:checked{background:var(--good)}.switch:checked::after{transform:translateX(20px)}
 .hero{padding-top:18px}.hero>*{border:0!important}.hero>:not(.row){margin:0 16px}.hero .row{margin-top:14px;border-top:1px solid var(--line)!important}
-#total{font-size:44px;line-height:1.15;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-top:2px}#saving{font-size:15px;color:var(--soft);margin-top:6px}
+#total,.amount{font-size:44px;line-height:1.15;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-top:2px}#saving,#savedInfo{font-size:15px;color:var(--soft);margin-top:6px}
 #meter,.track{height:6px;border-radius:3px;background:var(--fill);overflow:hidden}#meter{margin-top:12px}
 #meter i,.track i{display:block;height:100%;border-radius:3px;background:var(--tint)}.over .track i,#meter.over i{background:var(--bad)}.close .track i{background:var(--warn)}
 .icon{flex:none;width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:#fff;font-size:19px}
@@ -67,8 +67,13 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
 #donut li span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#donut li b{font-weight:600;font-variant-numeric:tabular-nums}.dot{flex:none;width:10px;height:10px;border-radius:3px}
 .columns{display:flex;align-items:flex-end;gap:6px;padding:16px 16px 10px}.columns button{flex:1;min-width:0;max-width:90px;margin:0 auto;padding:0;border-radius:6px;font-size:13px;color:var(--soft);text-align:center}
 .columns .plot{height:130px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
-.columns .plot>span:first-child{white-space:nowrap;font-size:12px}.columns i{display:block;flex:none;width:70%;max-width:44px;min-height:2px;border-radius:4px 4px 0 0;background:var(--tint);opacity:.4}.columns .partial i{background:repeating-linear-gradient(45deg,var(--tint) 0 3px,transparent 3px 6px)}
+.columns .plot>span:first-child{white-space:nowrap;position:relative;z-index:1;background:var(--card);padding:0 2px;font-size:12px}.columns i{display:block;flex:none;width:70%;max-width:44px;min-height:2px;border-radius:4px 4px 0 0;background:var(--tint);opacity:.4}.columns .partial i{background:repeating-linear-gradient(45deg,var(--tint) 0 3px,transparent 3px 6px)}
 .columns [aria-pressed=true]{color:var(--ink);font-weight:600}.columns [aria-pressed=true] i{opacity:1}.columns small{display:block;padding-top:6px;color:inherit}
+.columns{position:relative;--base:34.5px}.cap{position:absolute;left:12px;right:12px;border-top:2px dashed var(--bad);pointer-events:none}
+.balance .up,.balance .down{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}.balance .up{justify-content:flex-end;border-bottom:1px solid var(--soft)}
+.balance i{opacity:1!important}.balance .plus{background:var(--good)}.balance .minus{background:var(--bad);border-radius:0 0 4px 4px}
+#savedInfo{margin-bottom:16px!important}.amount{font-size:clamp(32px,11vw,44px)!important}
+.goal{display:block;width:100%;padding:14px 16px;text-align:left}.goal .track{display:block;margin:8px 0}
 .columns .pile{flex:none;width:70%;max-width:44px;display:flex;flex-direction:column;gap:2px}.columns .pile i{width:100%;max-width:none;opacity:1;border-radius:0}.columns .pile i:first-child{border-radius:4px 4px 0 0}
 .columns .pile .fixed,.dot.fixed{background:var(--s1)}.columns .pile .quota,.dot.quota{background:var(--s2)}.columns .pile .basic,.dot.basic{background:var(--s3)}
 .card>.legend{border-top:0}.legend{display:flex;flex-wrap:wrap;gap:4px 16px;padding:0 16px 14px;font-size:13px;color:var(--soft)}.legend li{display:flex;align-items:center;gap:6px}
@@ -118,6 +123,20 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
       <div id="list"></div>
     </section>
 
+    <section data-tab="saving" hidden>
+      <div class="card hero">
+        <small>Ahorro total</small>
+        <p id="savedTotal" class="amount">$0</p>
+        <p id="savedInfo"></p>
+      </div>
+      <h2>Dónde está</h2>
+      <ul id="accounts" class="card"></ul>
+      <button id="addAccount" class="card row link">Agregar cuenta o inversión</button>
+      <h2>Meta</h2>
+      <div id="goal"></div>
+      <div id="balance"></div>
+    </section>
+
     <section data-tab="load" hidden>
       <h2>Correo</h2>
       <div class="card">
@@ -143,7 +162,7 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
     <section data-tab="settings" hidden>
       <h2>Límites mensuales</h2>
       <div id="budgets" class="card"></div>
-      <p class="note">Te avisa en Resumen desde el 80% del límite.</p>
+      <p class="note" id="budgetNote"></p>
       <h2>Cuenta</h2>
       <div class="card">
         <label class="stack">Tus nombres en transferencias propias, separados por coma<input id="ownNames"></label>
@@ -550,6 +569,30 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
     }) };
   }
 
+  // Lo que quedó cada mes: ingreso anotado menos gasto. Sin ingreso anotado no se puede saber.
+  function balances(rows, incomes, months) {
+    return months.filter(m => incomes[m]).map(m => {
+      const spent = rows.filter(x => x.cat !== INTERNAL && x.t.date.startsWith(m)).reduce((s, x) => s + x.t.amount, 0);
+      return { month: m, income: incomes[m], spent, left: incomes[m] - spent };
+    });
+  }
+
+  // Cambio del ahorro frente al último saldo anterior al mes. Una cuenta recién agregada no cuenta como aumento.
+  function savingsChange(accounts, month) {
+    const diffs = accounts.map(a => {
+      const before = Object.keys(a.history || {}).filter(m => m < month).sort().pop();
+      return before ? a.amount - a.history[before] : null;
+    }).filter(d => d !== null);
+    return diffs.length ? diffs.reduce((a, b) => a + b, 0) : null;
+  }
+
+  // Cuánto falta para la meta y cuánto hay que juntar al mes, contando desde el mes en curso.
+  function goalPlan(goal, total, date) {
+    const [y, m] = goal.date.split('-').map(Number), [ty, tm] = date.split('-').map(Number);
+    const left = Math.max(0, goal.amount - total), months = Math.max(1, (y - ty) * 12 + m - tm);
+    return { left, months, perMonth: Math.ceil(left / months), late: left > 0 && goal.date < date };
+  }
+
   // Diferencia por categoría entre dos meses, de mayor a menor cambio.
   function compareSums(now, before) {
     return [...new Set([...Object.keys(now), ...Object.keys(before)])].map(cat => ({ cat, diff: (now[cat] || 0) - (before[cat] || 0) }))
@@ -591,7 +634,7 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
   }
 
   const api = { parseEmail, parseStatementLines, isEmptyStatement, parseStatementRows, mergeStatement, parsePending, mergePending, addEmail, possibleDuplicates, joinDuplicate,
-    incomeFor, expand, fixedStatus, forecast, outlook, BASICS, compareSums, addMonths, budgetAlerts, classify, norm, bankOf, htmlToText, GMAIL_QUERY, INTERNAL, UNCONFIRMED, CATEGORIES };
+    incomeFor, expand, fixedStatus, forecast, outlook, BASICS, balances, savingsChange, goalPlan, compareSums, addMonths, budgetAlerts, classify, norm, bankOf, htmlToText, GMAIL_QUERY, INTERNAL, UNCONFIRMED, CATEGORIES };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);
 </script>
@@ -622,6 +665,7 @@ window.Icons = {
   ui: {
     'home': '<path d="M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z"/><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/>',
     'moves': '<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>',
+    'saving': '<path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h.01"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/>',
     'load': '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
     'settings': '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>',
     'prev': '<path d="m15 18-6-6 6-6"/>',
@@ -635,7 +679,7 @@ window.Icons = {
 <script>
 (() => {
   const { parseEmail, parseStatementLines, isEmptyStatement, parseStatementRows, mergeStatement, parsePending, mergePending, addEmail, possibleDuplicates, joinDuplicate,
-    incomeFor, expand, fixedStatus, forecast, outlook, BASICS, compareSums, addMonths, budgetAlerts, classify, norm, bankOf, INTERNAL, UNCONFIRMED, CATEGORIES } = Core;
+    incomeFor, expand, fixedStatus, forecast, outlook, BASICS, balances, savingsChange, goalPlan, compareSums, addMonths, budgetAlerts, classify, norm, bankOf, INTERNAL, UNCONFIRMED, CATEGORIES } = Core;
   let onlyCat = null; // categoría elegida en Resumen para ver sus movimientos
   const KEY = 'gastos-v1';
   const $ = id => document.getElementById(id);
@@ -644,7 +688,7 @@ window.Icons = {
   function setData(d) {
     Object.keys(data).forEach(k => delete data[k]);
     Object.assign(data, { tx: [], seen: [] }, d);
-    data.settings = { clientId: '', ownNames: [], learned: {}, budgets: {}, incomes: {}, distinct: [], fixed: [], ...data.settings };
+    data.settings = { clientId: '', ownNames: [], learned: {}, budgets: {}, incomes: {}, distinct: [], fixed: [], limit: 0, accounts: [], goal: null, ...data.settings };
     data.updated = { gmail: {}, statement: {}, ...data.updated }; // última carga correcta de cada fuente
   }
   const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
@@ -924,7 +968,7 @@ window.Icons = {
   }
 
   // ---------- Vista ----------
-  const TABS = { home: 'Resumen', moves: 'Movimientos', load: 'Actualizar', settings: 'Ajustes' };
+  const TABS = { home: 'Resumen', moves: 'Movimientos', saving: 'Ahorro', load: 'Actualizar', settings: 'Ajustes' };
   const monthName = m => { const t = new Date(m + '-15T12:00').toLocaleDateString('es-CL', { month: 'long', year: 'numeric' }).replace(' de ', ' '); return t[0].toUpperCase() + t.slice(1); };
   const dayName = d => { const t = new Date(d + 'T12:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' }); return t[0].toUpperCase() + t.slice(1); };
   // Nombre legible: sin el prefijo del medio de pago ni todo en mayúsculas.
@@ -976,14 +1020,14 @@ window.Icons = {
     renderDonut(sums, total);
     renderHistory(counted, month, day, ahead);
     const max = Math.max(1, ...Object.values(sums));
-    const { budgets } = data.settings, alerts = budgetAlerts(sums, budgets);
-    $('alerts').replaceChildren(...alerts.map(a => {
-      const li = el('li', '', a.over ? 'over' : 'close');
-      li.append(el('strong', a.over ? `${a.cat}: límite superado` : `${a.cat}: cerca del límite`), a.over
-        ? `Te pasaste por ${money(a.spent - a.limit)} de un límite de ${money(a.limit)}.`
-        : `Vas en ${Math.floor(a.spent / a.limit * 100)}%. Quedan ${money(a.limit - a.spent)}.`);
-      return li;
-    }));
+    const { budgets, limit: cap } = data.settings, alerts = budgetAlerts(sums, budgets);
+    // Un aviso para el total del mes y uno solo que junta las categorías.
+    const warn = (over, title, text) => { const li = el('li', '', over ? 'over' : 'close'); li.append(el('strong', title), text); return li; };
+    const over = alerts.filter(a => a.over), near = alerts.filter(a => !a.over), join = xs => xs.join(', ') + '.';
+    $('alerts').replaceChildren(...budgetAlerts({ total }, { total: cap }).map(a => warn(a.over, a.over ? 'Superaste tu límite del mes' : 'Cerca de tu límite del mes',
+      a.over ? `Te pasaste por ${money(a.spent - cap)} de ${money(cap)}.` : `Vas en ${Math.floor(a.spent / cap * 100)}%. Quedan ${money(cap - a.spent)}.`)),
+      ...(over.length ? [warn(true, over.length === 1 ? '1 categoría sobre su límite' : `${over.length} categorías sobre su límite`, join(over.map(a => `${a.cat} +${money(a.spent - a.limit)}`)))] : []),
+      ...(near.length ? [warn(false, 'Cerca de su límite', join(near.map(a => `${a.cat} ${Math.floor(a.spent / a.limit * 100)}%`)))] : []));
     // Con límite, la barra muestra cuánto llevas de él; sin límite, compara con la categoría mayor.
     $('bars').replaceChildren(...Object.entries(sums).sort((a, b) => b[1] - a[1]).map(([cat, v]) => {
       const alert = alerts.find(a => a.cat === cat), limit = budgets[cat];
@@ -1001,6 +1045,7 @@ window.Icons = {
     $('confirm').hidden = !unsure;
     $('confirm').replaceChildren(el('span', `${unsure} por confirmar`), el('span', money(sums[UNCONFIRMED] || 0)));
     renderList(list);
+    renderAccounts(counted, day);
   }
 
   // ---------- Gráficos y proyecciones ----------
@@ -1038,7 +1083,7 @@ window.Icons = {
   }
 
   // Partes de un mes futuro: [clase de color, nombre, monto].
-  const parts = a => [['basic', 'Básicos (aprox.)', a.basic], ['quota', 'Cuotas', a.quotas], ['fixed', 'Fijos', a.fixed]].filter(p => p[2] > 0);
+  const parts = a => [['basic', 'Básicos', a.basic], ['quota', 'Cuotas', a.quotas], ['fixed', 'Fijos', a.fixed]].filter(p => p[2] > 0);
 
   // Gasto por mes, los 3 meses que vienen y diferencia con el mes anterior.
   function renderHistory(counted, month, day, ahead) {
@@ -1054,7 +1099,7 @@ window.Icons = {
     while (near(end, -5) > month) end = near(end, -1);
     const months = [5, 4, 3, 2, 1, 0].slice(next.length ? 1 : 0).map(n => near(end, -n)).filter(m => m >= first.slice(0, 7));
     if (months.length + next.length > 1) {
-      const totals = months.map(m => sum(of(m))), max = Math.max(1, ...totals, ...next.map(a => a.total)), card = el('div', '', 'card'), columns = el('div', '', 'columns');
+      const totals = months.map(m => sum(of(m))), cap = data.settings.limit, max = Math.max(1, cap, ...totals, ...next.map(a => a.total)), card = el('div', '', 'card'), columns = el('div', '', 'columns');
       months.forEach((m, i) => {
         const b = el('button', '', m === partial ? 'partial' : ''), plot = el('span', '', 'plot'), bar = el('i');
         bar.style.height = Math.max(0, totals[i]) / max * 100 + 'px';
@@ -1066,12 +1111,16 @@ window.Icons = {
       });
       for (const a of next) {
         const b = el('button', '', 'next'), plot = el('span', '', 'plot'), stack = el('span', '', 'pile');
-        const text = `${monthName(a.month)}, aproximado: ${money(a.total)}. ${parts(a).map(p => `${p[1]} ${money(p[2])}`).join(', ')}`;
+        const text = `${monthName(a.month)}, por venir: ${money(a.total)}. ${parts(a).map(p => `${p[1]} ${money(p[2])}`).join(', ')}`;
         stack.append(...parts(a).map(([kind, , v]) => { const bar = el('i', '', kind); bar.style.height = v / max * 100 + 'px'; return bar; }));
         plot.append(el('span', compact(a.total)), stack); b.append(plot, el('small', short(a.month)));
         b.setAttribute('aria-label', text); b.title = text;
         b.onclick = () => $('coming').scrollIntoView({ behavior: 'smooth' });
         columns.append(b);
+      }
+      if (cap) {
+        const line = el('div', '', 'cap');
+        line.style.bottom = `calc(var(--base) + ${cap / max * 100}px)`; columns.append(line);
       }
       card.append(columns); $('history').append(el('h2', next.length ? 'Gasto por mes y lo que viene' : 'Gasto por mes'), card);
       if (next.length) {
@@ -1079,7 +1128,7 @@ window.Icons = {
         legend.append(...['fixed', 'quota', 'basic'].filter(k => seen.has(k)).map(k => { const li = el('li'); li.append(el('span', '', 'dot ' + k), el('span', seen.get(k))); return li; }));
         card.append(legend);
       }
-      const notes = ['En millones de pesos.', months.includes(partial) && `${monthName(partial)} está incompleto: tiene datos desde el día ${Number(first.slice(8))}.`,
+      const notes = ['En millones de pesos.', cap && `Línea punteada: tu límite de ${money(cap)}.`, months.includes(partial) && `${monthName(partial)} está incompleto: tiene datos desde el día ${Number(first.slice(8))}.`,
         months.includes(thisMonth) && `${monthName(thisMonth)} sigue en curso.`].filter(Boolean);
       if (notes.length) $('history').append(el('p', notes.join(' '), 'note'));
     }
@@ -1133,6 +1182,84 @@ window.Icons = {
     const notes = [months[0].basic && `Básicos es el promedio de ${base.map(short).join(', ')} en ${BASICS.join(', ').replace(/, ([^,]*)$/, ' y $1').toLowerCase()}.`,
       'No incluye comidas, compras ni otros gastos.', soon.length && `Cuotas pendientes en total: ${money(sum(soon))}.`].filter(Boolean);
     $('coming').append(el('h2', 'Próximos meses'), card, el('p', notes.join(' '), 'note'));
+  }
+
+  // ---------- Ahorro ----------
+  function renderAccounts(counted, day) {
+    const { accounts, goal, incomes } = data.settings, month = day.slice(0, 7), total = accounts.reduce((s, a) => s + a.amount, 0);
+    $('savedTotal').textContent = money(total);
+    // Meses completos con ingreso anotado: sirven para el promedio; el mes en curso y el primero a medias, no.
+    const first = data.tx.map(t => t.date).sort()[0] || day, whole = m => m < month && (m > first.slice(0, 7) || Number(first.slice(8)) <= 3);
+    const last6 = [5, 4, 3, 2, 1, 0].map(n => addMonths(month + '-01', -n).slice(0, 7)).filter(m => m >= first.slice(0, 7));
+    const rows = balances(counted, incomes, last6), full = rows.filter(b => whole(b.month)), avg = key => Math.round(full.reduce((s, b) => s + b[key], 0) / full.length);
+    const change = savingsChange(accounts, month), info = [];
+    if (change !== null) info.push(change ? `${change > 0 ? '+' : ''}${money(change)} desde tu saldo del mes anterior.` : 'Igual que el mes anterior.');
+    if (total && full.length && avg('spent') > 0) { const n = Math.floor(total / avg('spent')); info.push(n ? `Alcanza para ${n} ${n === 1 ? 'mes' : 'meses'} de tus gastos.` : 'Alcanza para menos de un mes de tus gastos.'); }
+    $('savedInfo').textContent = info.join(' ') || 'Agrega lo que tienes en cuentas e inversiones.';
+
+    $('accounts').replaceChildren(...[...accounts].sort((a, b) => b.amount - a.amount).map(a => {
+      const li = el('li'), row = el('button', '', 'item'), box = el('div'), old = (new Date(day) - new Date(a.date)) / 864e5 > 31;
+      const date = new Date(a.date + 'T12:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'long' });
+      box.append(el('strong', a.name), el('small', [a.variable && 'Valor variable', `${old ? 'Sin actualizar desde el' : 'Al'} ${date}`].filter(Boolean).join(' · '), old ? 'late' : ''));
+      row.append(box, el('b', money(a.amount))); row.onclick = run(() => editAccount(a)); li.append(row);
+      return li;
+    }));
+    if (!accounts.length) $('accounts').append(el('li', 'Aún no agregas ninguna.', 'empty'));
+
+    const card = el('div', '', 'card');
+    if (goal) {
+      const { left, months, perMonth, late } = goalPlan(goal, total, day), box = el('button', '', 'goal'), track = el('span', '', 'track'), fill = el('i'), head = el('span', '', 'line');
+      const until = monthName(goal.date.slice(0, 7)).toLowerCase(), pace = full.length ? avg('left') : 0;
+      fill.style.width = Math.min(100, total / goal.amount * 100) + '%'; track.append(fill);
+      head.append(el('strong', goal.name), el('b', Math.floor(total / goal.amount * 100) + '%'));
+      box.append(head, track, el('small', !left ? `Meta cumplida: ${money(goal.amount)}.` : late ? `Te faltaron ${money(left)} de ${money(goal.amount)}. Toca para cambiar la fecha.`
+        : `Faltan ${money(left)} de ${money(goal.amount)}. ${months === 1 ? `Hay que juntarlos de aquí a ${until}.` : `Son ${money(perMonth)} al mes hasta ${until}.`}${full.length ? ` En promedio te quedan ${money(pace)}: ${pace >= perMonth ? 'vas bien.' : 'no alcanza a ese ritmo.'}` : ''}`));
+      box.onclick = run(editGoal); card.append(box);
+    } else { const b = el('button', 'Definir meta de ahorro', 'row link'); b.onclick = run(editGoal); card.append(b); }
+    $('goal').replaceChildren(card);
+
+    $('balance').replaceChildren(el('h2', 'Lo que te queda cada mes'));
+    if (!rows.length) return $('balance').append(el('p', 'Anota tus ingresos del mes en Resumen para ver si ahorras o quedas en negativo.', 'note'));
+    const up = Math.max(0, ...rows.map(b => b.left)), down = Math.max(0, ...rows.map(b => -b.left)), scale = 100 / Math.max(1, up + down);
+    const chart = el('div', '', 'card'), columns = el('div', '', 'columns balance');
+    columns.append(...rows.map(({ month: m, income, spent, left }) => {
+      const b = el('button'), top = el('span', '', 'up'), low = el('span', '', 'down'), bar = el('i', '', left < 0 ? 'minus' : 'plus'), label = el('span', Math.round(left / 1000).toLocaleString('es-CL'));
+      top.style.height = up * scale + 20 + 'px'; low.style.height = down * scale + (down ? 20 : 0) + 'px'; bar.style.height = Math.abs(left) * scale + 'px';
+      if (left < 0) low.append(bar, label); else top.append(label, bar);
+      b.title = `${monthName(m)}: ingreso ${money(income)}, gasto ${money(spent)}, ${left < 0 ? 'faltaron' : 'quedaron'} ${money(Math.abs(left))}`; b.setAttribute('aria-label', b.title);
+      b.append(top, low, el('small', short(m))); b.onclick = () => { $('month').value = m; render(); show('home'); };
+      return b;
+    }));
+    chart.append(columns);
+    const notes = ['Ingreso menos gasto, en miles de pesos.', full.length && `Promedio de ${full.map(b => short(b.month)).join(', ')}: ${money(avg('left'))}.`,
+      rows.some(b => b.month === month) && `${monthName(month)} sigue en curso.`].filter(Boolean);
+    $('balance').append(chart, el('p', notes.join(' '), 'note'));
+  }
+
+  async function editAccount(a) {
+    const v = await form(a ? a.name : 'Agregar ahorro', { name: { label: 'Nombre', value: a?.name, placeholder: 'Ej.: fondo mutuo' }, amount: { label: 'Saldo en pesos', numeric: true, value: a?.amount.toLocaleString('es-CL') },
+      date: { label: 'Fecha del saldo', type: 'date', value: today(), max: today() }, kind: { label: 'Valor', options: ['Fijo', 'Variable'], value: a?.variable ? 'Variable' : 'Fijo' } }, { remove: a && 'Eliminar' });
+    if (!v) return;
+    const list = data.settings.accounts;
+    if (v === 'quitar') {
+      if (!await ask(`¿Eliminar ${a.name} de tu ahorro?`, { yes: 'Eliminar', no: 'Cancelar' })) return;
+      data.settings.accounts = list.filter(x => x.id !== a.id);
+    } else {
+      const history = { ...a?.history, [v.date.slice(0, 7)]: v.amount }, last = Object.keys(history).sort().pop(), older = last > v.date.slice(0, 7);
+      // Un saldo de un mes anterior completa la historia sin pisar el actual.
+      const next = { id: a?.id || crypto.randomUUID(), name: v.name, amount: history[last], date: older ? a.date : v.date, variable: v.kind === 'Variable', history };
+      if (a) data.settings.accounts = list.map(x => x.id === a.id ? next : x); else list.push(next);
+    }
+    render(); status('Ahorro actualizado.'); await save();
+  }
+
+  async function editGoal() {
+    const { goal } = data.settings;
+    const v = await form('Meta de ahorro', { name: { label: 'Nombre', value: goal?.name, placeholder: 'Ej.: fondo de emergencia' }, amount: { label: 'Total que quieres tener', numeric: true, value: goal?.amount.toLocaleString('es-CL') },
+      date: { label: 'Para cuándo', type: 'date', value: goal?.date } }, { remove: goal && 'Eliminar meta' });
+    if (!v) return;
+    data.settings.goal = v === 'quitar' ? null : v;
+    render(); status(v === 'quitar' ? 'Meta eliminada.' : 'Meta guardada.'); await save();
   }
 
   // ---------- Formularios ----------
@@ -1290,9 +1417,9 @@ window.Icons = {
     const lines = [];
     if (live && live.pending) lines.push(`Por pagar este mes: ${money(live.pending)}${income ? `. Te quedarían ${money(income.amount - total - live.pending)}` : ''}.`);
     if (live && total) {
-      const { end, daysLeft } = forecast({ total, ...live, date: today() }), free = income ? income.amount - total - live.pending : 0;
+      const { end, daysLeft } = forecast({ total, ...live, date: today() }), cap = data.settings.limit, most = Math.min(income?.amount ?? Infinity, cap || Infinity), free = most < Infinity ? most - total - live.pending : 0;
       if (Number(today().slice(8)) >= 5) lines.push(`A este paso terminarás el mes en ${money(end)}.`); // antes hay muy pocos días para estimar
-      if (free > 0) lines.push(`Puedes gastar ${money(Math.floor(free / daysLeft))} por día.`);
+      if (free > 0) lines.push(`Puedes gastar ${money(Math.floor(free / daysLeft))} por día${cap && most === cap ? ' sin pasar tu límite' : ''}.`);
     }
     $('after').textContent = lines.join('\n');
     if (!income) return void ($('saving').textContent = 'Anota tus ingresos del mes para ver cuánto te queda.');
@@ -1339,6 +1466,7 @@ window.Icons = {
     $(id).onclick = () => { $('month').selectedIndex += step; render(); };
   }
   $('add').append(svg(Icons.ui.add)); $('add').onclick = run(addManual);
+  $('addAccount').onclick = run(() => editAccount());
   $('excel').onclick = run(downloadExcel);
   $('tabs').append(...Object.entries(TABS).map(([tab, name]) => {
     const b = el('button');
@@ -1359,18 +1487,22 @@ window.Icons = {
     $('ownNames').value = data.settings.ownNames.join(', ');
     renderBudgets();
   };
-  const renderBudgets = () => $('budgets').replaceChildren(...CATEGORIES.map(cat => {
-    const label = el('label', '', 'row'), name = el('span', cat), input = el('input');
-    input.inputMode = 'numeric'; input.placeholder = 'Sin límite';
-    const show = () => { input.value = data.settings.budgets[cat]?.toLocaleString('es-CL') || ''; };
-    input.onchange = () => {
-      const value = digits(input.value);
-      if (value) data.settings.budgets[cat] = value; else delete data.settings.budgets[cat];
-      save(); show(); render();
+  function renderBudgets() {
+    const row = (title, get, set) => {
+      const label = el('label', '', 'row'), input = el('input');
+      input.inputMode = 'numeric'; input.placeholder = 'Sin límite'; input.value = get()?.toLocaleString('es-CL').replace(/^0$/, '') || '';
+      input.onchange = () => { set(digits(input.value)); save(); input.value = get() ? get().toLocaleString('es-CL') : ''; note(); render(); };
+      label.append(el('span', title), input);
+      return label;
     };
-    show(); label.append(name, input);
-    return label;
-  }));
+    const s = data.settings, note = () => {
+      const all = Object.values(s.budgets).reduce((a, b) => a + b, 0);
+      $('budgetNote').textContent = `Te avisa en Resumen desde el 80% del límite.${all ? ` Tus límites por categoría suman ${money(all)}.` : ''}`;
+    };
+    $('budgets').replaceChildren(row('Total del mes', () => s.limit, v => { s.limit = v; }),
+      ...CATEGORIES.map(cat => row(cat, () => s.budgets[cat], v => { if (v) s.budgets[cat] = v; else delete s.budgets[cat]; })));
+    note();
+  }
   $('file').onchange = run(async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await importStatement(f); });
   $('addPending').onclick = run(importPending);
   $('saveSettings').onclick = () => {

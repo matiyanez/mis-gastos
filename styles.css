@@ -27,7 +27,7 @@ textarea{display:block;width:100%;padding:14px 16px;resize:vertical}::placeholde
 .switch::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 5px #0004;transition:transform .2s}
 .switch:checked{background:var(--good)}.switch:checked::after{transform:translateX(20px)}
 .hero{padding-top:18px}.hero>*{border:0!important}.hero>:not(.row){margin:0 16px}.hero .row{margin-top:14px;border-top:1px solid var(--line)!important}
-#total{font-size:44px;line-height:1.15;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-top:2px}#saving{font-size:15px;color:var(--soft);margin-top:6px}
+#total,.amount{font-size:44px;line-height:1.15;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-top:2px}#saving,#savedInfo{font-size:15px;color:var(--soft);margin-top:6px}
 #meter,.track{height:6px;border-radius:3px;background:var(--fill);overflow:hidden}#meter{margin-top:12px}
 #meter i,.track i{display:block;height:100%;border-radius:3px;background:var(--tint)}.over .track i,#meter.over i{background:var(--bad)}.close .track i{background:var(--warn)}
 .icon{flex:none;width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:#fff;font-size:19px}
@@ -59,8 +59,13 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
 #donut li span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#donut li b{font-weight:600;font-variant-numeric:tabular-nums}.dot{flex:none;width:10px;height:10px;border-radius:3px}
 .columns{display:flex;align-items:flex-end;gap:6px;padding:16px 16px 10px}.columns button{flex:1;min-width:0;max-width:90px;margin:0 auto;padding:0;border-radius:6px;font-size:13px;color:var(--soft);text-align:center}
 .columns .plot{height:130px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
-.columns .plot>span:first-child{white-space:nowrap;font-size:12px}.columns i{display:block;flex:none;width:70%;max-width:44px;min-height:2px;border-radius:4px 4px 0 0;background:var(--tint);opacity:.4}.columns .partial i{background:repeating-linear-gradient(45deg,var(--tint) 0 3px,transparent 3px 6px)}
+.columns .plot>span:first-child{white-space:nowrap;position:relative;z-index:1;background:var(--card);padding:0 2px;font-size:12px}.columns i{display:block;flex:none;width:70%;max-width:44px;min-height:2px;border-radius:4px 4px 0 0;background:var(--tint);opacity:.4}.columns .partial i{background:repeating-linear-gradient(45deg,var(--tint) 0 3px,transparent 3px 6px)}
 .columns [aria-pressed=true]{color:var(--ink);font-weight:600}.columns [aria-pressed=true] i{opacity:1}.columns small{display:block;padding-top:6px;color:inherit}
+.columns{position:relative;--base:34.5px}.cap{position:absolute;left:12px;right:12px;border-top:2px dashed var(--bad);pointer-events:none}
+.balance .up,.balance .down{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}.balance .up{justify-content:flex-end;border-bottom:1px solid var(--soft)}
+.balance i{opacity:1!important}.balance .plus{background:var(--good)}.balance .minus{background:var(--bad);border-radius:0 0 4px 4px}
+#savedInfo{margin-bottom:16px!important}.amount{font-size:clamp(32px,11vw,44px)!important}
+.goal{display:block;width:100%;padding:14px 16px;text-align:left}.goal .track{display:block;margin:8px 0}
 .columns .pile{flex:none;width:70%;max-width:44px;display:flex;flex-direction:column;gap:2px}.columns .pile i{width:100%;max-width:none;opacity:1;border-radius:0}.columns .pile i:first-child{border-radius:4px 4px 0 0}
 .columns .pile .fixed,.dot.fixed{background:var(--s1)}.columns .pile .quota,.dot.quota{background:var(--s2)}.columns .pile .basic,.dot.basic{background:var(--s3)}
 .card>.legend{border-top:0}.legend{display:flex;flex-wrap:wrap;gap:4px 16px;padding:0 16px 14px;font-size:13px;color:var(--soft)}.legend li{display:flex;align-items:center;gap:6px}

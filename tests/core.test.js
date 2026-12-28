@@ -312,3 +312,15 @@ test('próximos meses: fijos, cuotas y promedio de básicos sin contar nada dos 
     { month: '2027-03', fixed: 300000, quotas: 0, basic: 45000, total: 345000 }]);
   assert.equal(C.outlook([], [], '2026-12-28', 1).months[0].total, 0);
 });
+
+test('ahorro: lo que queda por mes, cambio del total y plan para la meta', () => {
+  const x = (date, amount, cat = 'Otros') => ({ cat, t: { date, amount } });
+  assert.deepEqual(C.balances([x('2026-10-03', 700), x('2026-11-03', 1200), x('2026-11-04', 999, C.INTERNAL)], { '2026-10': 1000, '2026-11': 1000 }, ['2026-09', '2026-10', '2026-11']),
+    [{ month: '2026-10', income: 1000, spent: 700, left: 300 }, { month: '2026-11', income: 1000, spent: 1200, left: -200 }]);
+  const accounts = [{ amount: 500, history: { '2026-10': 400, '2026-12': 500 } }, { amount: 9000, history: { '2026-12': 9000 } }];
+  assert.equal(C.savingsChange(accounts, '2026-12'), 100); // la cuenta nueva no es un aumento
+  assert.equal(C.savingsChange([accounts[1]], '2026-12'), null);
+  assert.deepEqual(C.goalPlan({ amount: 1000, date: '2027-03-31' }, 400, '2026-12-28'), { left: 600, months: 3, perMonth: 200, late: false });
+  assert.equal(C.goalPlan({ amount: 1000, date: '2026-11-30' }, 400, '2026-12-28').late, true);
+  assert.equal(C.goalPlan({ amount: 100, date: '2026-11-30' }, 400, '2026-12-28').left, 0);
+});
