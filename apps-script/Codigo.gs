@@ -11,7 +11,7 @@
   const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   const localDate = ms => { const d = new Date(ms); return iso(d.getFullYear(), d.getMonth() + 1, d.getDate()); };
 
-  const GMAIL_QUERY = '{from:info@mercadopago.cl from:noreply@uber.com from:didi@cl.didiglobal.com from:no-reply@accounts.nintendo.com from:santander.cl from:bancoestado.cl}';
+  const GMAIL_QUERY = '{from:info@mercadopago.cl from:info@mercadopago.com from:noreply@uber.com from:didi@cl.didiglobal.com from:no-reply@accounts.nintendo.com from:santander.cl from:bancoestado.cl}';
 
   // Apps Script no tiene DOM: pasa el HTML de un correo a texto.
   const ENTITIES = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", bull: '•', aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', ntilde: 'ñ', uuml: 'ü',
@@ -48,10 +48,10 @@
 
     if (from.includes('noreply@uber')) {
       if (!(m = text.match(/Total\s*\$\s?([\d.,]+)/i))) return null;
-      const trip = text.match(/(\d{2})-(\d{2})-(\d{4})\s+(\d{2}:\d{2})/);
+      const trip = text.match(/(\d{2})-(\d{2})-(\d{4})\s+(\d{1,2}:\d{2})/);
       const card = text.match(/••••\s?(\d{4})/);
       return { ...base,
-        id: trip ? `uber:${trip[3]}${trip[2]}${trip[1]}${trip[4]}` : base.id,
+        id: trip ? `uber:${trip[3]}${trip[2]}${trip[1]}${trip[4].padStart(5, '0')}` : base.id,
         date: trip ? iso(trip[3], trip[2], trip[1]) : base.date,
         amount: amount(m[1]), merchant: /uber eats/i.test(subject) ? 'Uber Eats' : 'Uber', method: card ? 'Tarjeta ' + card[1] : 'Uber', card: card?.[1],
         rank: card ? 2 : 1 }; // el recibo con medio de pago reemplaza al resumen del viaje

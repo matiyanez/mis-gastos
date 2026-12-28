@@ -282,3 +282,11 @@ test('gastos fijos, cierre estimado y comparación', () => {
   assert.deepStrictEqual(C.forecast({ total: 400000, steady: 300000, pending: 50000, date: '2026-04-10' }), { end: 650000, daysLeft: 21 });
   assert.deepStrictEqual(C.compareSums({ A: 10, B: 5, C: 1 }, { A: 4, D: 8, C: 1 }), [{ cat: 'D', diff: -8 }, { cat: 'A', diff: 6 }, { cat: 'B', diff: 5 }]);
 });
+
+test('un viaje de madrugada (hora de un dígito) no se cuenta dos veces', () => {
+  const tx = [];
+  C.addEmail(tx, { ...C.parseEmail({ id: 'a', from: 'noreply@uber.com', subject: 'Tu viaje', text: '13-12-2026 1:07 Total $5.000', time: Date.now() }) });
+  C.addEmail(tx, { ...C.parseEmail({ id: 'b', from: 'noreply@uber.com', subject: 'Tu viaje', text: '13-12-2026 1:07 Total $5.000 Visa ••••1234', time: Date.now() }) });
+  assert.equal(tx.length, 1);
+  assert.equal(tx[0].id, 'uber:2026121301:07');
+});
