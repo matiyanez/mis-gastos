@@ -198,6 +198,8 @@
   // Lo que la persona escribió en un movimiento: debe sobrevivir a cada cruce.
   const own = t => ({ ...(t?.category && { category: t.category }), ...(t?.note && { note: t.note }) });
 
+  const ownSplit = t => ({ ...own(t), ...(t?.split && { split: t.split }) }); // cuotas marcadas a mano, hasta que llegue la cartola
+
   function mergePending(tx, rows) {
     if (!rows.length) return { added: 0, matched: 0 };
     const bank = rows[0].method, from = rows.map(r => r.date).sort()[0];
@@ -205,7 +207,7 @@
     let added = 0, matched = 0;
     for (let i = tx.length - 1; i >= 0; i--) {
       if (tx[i].origin === PENDING && tx[i].method === bank && tx[i].date >= from) {
-        kept[tx[i].id] = own(tx[i]);
+        kept[tx[i].id] = ownSplit(tx[i]);
         tx.splice(i, 1);
       } else if (tx[i].pendingDate >= from) { delete tx[i].pendingWith; delete tx[i].pendingDate; }
     }
@@ -229,7 +231,7 @@
   function takePending(tx, row) {
     const same = t => t.origin === PENDING && t.method === row.method && t.type === row.type;
     const hit = closest(tx.filter(t => same(t) && (row.installment
-      ? [row.total, row.amount].includes(t.amount) && near(t.date, row.purchaseDate)
+      ? ([row.total, row.amount].includes(t.amount) || (t.split === Number(row.installment.split('/')[1]) && initials(t.merchant) === initials(row.merchant))) && near(t.date, row.purchaseDate)
       : t.amount === row.amount && near(t.date, row.date))), row);
     if (hit) tx.splice(tx.indexOf(hit), 1);
     return own(hit);
@@ -243,7 +245,7 @@
     if (i >= 0) {
       if ((t.rank || 0) <= (tx[i].rank || 0)) return false;
       const { matchedWith, pendingWith, pendingDate, type } = tx[i];
-      tx[i] = { ...t, type, ...own(tx[i]), ...(matchedWith && { matchedWith }), ...(pendingWith && { pendingWith, pendingDate }) };
+      tx[i] = { ...t, type, ...ownSplit(tx[i]), ...(matchedWith && { matchedWith }), ...(pendingWith && { pendingWith, pendingDate }) };
       return true;
     }
     if (cardMail(t)) {
@@ -257,7 +259,7 @@
           const row = closest(tx.filter(x => x.origin === PENDING && x.type === 'gasto' && sameCard(x, t) && x.amount === t.amount && near(x.date, t.date)), t);
           if (row) {
             tx.splice(tx.indexOf(row), 1);
-            t = { ...t, pendingWith: row.id, pendingDate: row.date, ...own(row) };
+            t = { ...t, pendingWith: row.id, pendingDate: row.date, ...ownSplit(row) };
           }
         }
       }
@@ -278,13 +280,13 @@
       if (row.installment) {
         // El correo trae la compra completa: pasa a interno porque se cuenta cuota a cuota.
         const full = existing.find(t => cardMail(t) && sameCard(t, row) && !used.has(t.id) && t.amount === row.total && near(t.date, row.purchaseDate));
-        if (full) full.type = 'interno';
+        if (full) { full.type = 'interno'; delete full.split; }
         const sibling = [...existing, ...added].find(t => t.installment && t.method === row.method && t.total === row.total && t.purchaseDate === row.purchaseDate && norm(t.merchant) === norm(row.merchant));
         added.push({ ...row, ...own(full), ...own(sibling), ...takePending(existing, row), id });
         continue;
       }
       const twin = row.type === 'gasto' && existing.find(t => cardMail(t) && sameCard(t, row) && !used.has(t.id) && t.amount === row.amount && near(t.date, row.date));
-      if (twin) { used.add(twin.id); twin.matchedWith = [id]; delete twin.pendingWith; delete twin.pendingDate; matched++; }
+      if (twin) { used.add(twin.id); twin.matchedWith = [id]; delete twin.split; delete twin.pendingWith; delete twin.pendingDate; matched++; }
       else added.push({ ...row, ...takePending(existing, row), id });
     }
     return { added, matched };
@@ -308,7 +310,8 @@
 
   // La persona confirmó que a (correo o por facturar) y b son el mismo gasto: queda uno.
   function joinDuplicate(tx, a, b) {
-    const mine = { ...own(b), ...own(a) };
+    const mine = { ...(b.origin === PENDING ? ownSplit(b) : own(b)), ...own(a) };
+    if (b.origin !== PENDING) delete a.split;
     if (a.origin === 'correo') {
       tx.splice(tx.indexOf(b), 1);
       Object.assign(a, { joined: true }, mine, b.origin === PENDING ? { pendingWith: b.id, pendingDate: b.date } : { matchedWith: [b.id] });
@@ -322,6 +325,50 @@
   function incomeFor(incomes, month) {
     const last = Object.keys(incomes || {}).filter(m => m <= month).sort().pop();
     return last ? { amount: incomes[last], estimated: last !== month } : null;
+  }
+
+  // Movimientos como cuentan en cada mes: reparte las compras marcadas en cuotas y agrega las cuotas
+  // que aún no trae una cartola (projected). Las copias apuntan al movimiento guardado con src.
+  function expand(tx) {
+    const out = [], plans = {};
+    const two = n => String(n).padStart(2, '0');
+    for (const t of tx) {
+      if (t.split > 1 && t.type === 'gasto') {
+        const part = Math.round(t.amount / t.split);
+        for (let k = 1; k <= t.split; k++) out.push({ ...t, src: t, date: addMonths(t.date, k - 1), total: t.amount, installment: `${two(k)}/${two(t.split)}`,
+          amount: k < t.split ? part : t.amount - part * (t.split - 1), ...(k > 1 && { projected: true }) });
+        continue;
+      }
+      out.push(t);
+      if (!t.installment || t.type !== 'gasto') continue;
+      const [k, n] = t.installment.split('/').map(Number), key = [t.method, t.total, t.purchaseDate, norm(t.merchant), n].join('|');
+      if (!plans[key] || k > plans[key].k) plans[key] = { k, n, rows: [] };
+      if (k === plans[key].k) plans[key].rows.push(t);
+    }
+    for (const { k, n, rows } of Object.values(plans)) for (const t of rows) for (let i = k + 1; i <= n; i++)
+      out.push({ ...t, src: t, date: addMonths(t.purchaseDate, i - 1), installment: `${two(i)}/${two(n)}`, projected: true });
+    return out;
+  }
+
+  // Gastos fijos del mes: cuánto se pagó de cada uno (mismo comercio o persona) y cuánto falta.
+  function fixedStatus(fixed, rows, month) {
+    const [y, m] = month.split('-').map(Number), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return (fixed || []).map(f => {
+      const paid = rows.filter(t => t.date.startsWith(month) && !t.projected && norm(t.merchant) === f.key).reduce((s, t) => s + t.amount, 0);
+      return { ...f, paid, left: Math.max(0, f.amount - paid), date: iso(y, m, Math.min(f.day, last)) };
+    }).sort((a, b) => a.day - b.day);
+  }
+
+  // Cierre estimado: lo ya gastado, lo comprometido y el resto al ritmo diario que llevas.
+  function forecast({ total, steady, pending, date }) {
+    const [y, m, day] = date.split('-').map(Number), days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return { end: Math.round(total + pending + (total - steady) / day * (days - day)), daysLeft: days - day + 1 };
+  }
+
+  // Diferencia por categoría entre dos meses, de mayor a menor cambio.
+  function compareSums(now, before) {
+    return [...new Set([...Object.keys(now), ...Object.keys(before)])].map(cat => ({ cat, diff: (now[cat] || 0) - (before[cat] || 0) }))
+      .filter(x => x.diff).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
   }
 
   // Categorías con límite que van en 80% o más, de la más excedida a la menos.
@@ -359,6 +406,6 @@
   }
 
   const api = { parseEmail, parseStatementLines, isEmptyStatement, parseStatementRows, mergeStatement, parsePending, mergePending, addEmail, possibleDuplicates, joinDuplicate,
-    incomeFor, budgetAlerts, classify, norm, bankOf, htmlToText, GMAIL_QUERY, INTERNAL, UNCONFIRMED, CATEGORIES };
+    incomeFor, expand, fixedStatus, forecast, compareSums, addMonths, budgetAlerts, classify, norm, bankOf, htmlToText, GMAIL_QUERY, INTERNAL, UNCONFIRMED, CATEGORIES };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

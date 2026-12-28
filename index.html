@@ -13,6 +13,7 @@
       <button id="prev" class="round" aria-label="Mes anterior"></button>
       <select id="month" aria-label="Mes"></select>
       <button id="next" class="round" aria-label="Mes siguiente"></button>
+      <button id="add" class="round" aria-label="Agregar gasto"></button>
     </div>
   </header>
 
@@ -23,14 +24,20 @@
         <p id="total">$0</p>
         <div id="meter" hidden><i></i></div>
         <p id="saving"></p>
+        <p id="after"></p>
         <label class="row">Ingresos del mes <input id="income" inputmode="numeric" placeholder="Agregar"></label>
       </div>
       <button id="confirm" class="card row link" hidden></button>
       <div id="files"></div>
       <div id="dups"></div>
       <ul id="alerts" role="status"></ul>
+      <div id="fixed"></div>
+      <div id="history"></div>
       <h2>Por categoría</h2>
+      <div id="donut" class="card"></div>
       <ul id="bars" class="card"></ul>
+      <div id="compare"></div>
+      <div id="coming"></div>
     </section>
 
     <section data-tab="moves" hidden>
@@ -71,8 +78,9 @@
         <label class="stack">Client ID de Google<input id="clientId" autocomplete="off"></label>
         <button id="saveSettings" class="row link">Guardar</button>
       </div>
-      <h2>Respaldo</h2>
+      <h2>Tus datos</h2>
       <div class="card">
+        <button id="excel" class="row link">Descargar en Excel</button>
         <button id="export" class="row link">Descargar respaldo</button>
         <label class="row link file">Restaurar respaldo<input type="file" id="restore" accept=".json"></label>
       </div>

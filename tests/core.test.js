@@ -248,3 +248,37 @@ test('el comentario sobrevive a cada cruce', () => {
   C.joinDuplicate(par, a, b);
   assert.deepStrictEqual([par.length, par[0].note], [1, 'escritorio']);
 });
+
+test('cuotas: las marcadas a mano y las de la cartola se reparten por mes', () => {
+  const tx = [];
+  pega(tx, dia28);
+  tx[0].split = 3;
+  pega(tx, dia28); // volver a pegar la lista no pierde la marca
+  const filas = C.expand(tx);
+  assert.deepStrictEqual(filas.map(t => [t.date, t.amount, t.installment, !!t.projected]),
+    [['2026-12-28', 1667, '01/03', false], ['2027-01-28', 1667, '02/03', true], ['2027-02-28', 1666, '03/03', true]]);
+  assert.strictEqual(filas[1].src, tx[0]);
+  assert.strictEqual(tx[0].amount, 5000);
+
+  // La cartola trae la cuota 1 y luego la 2: siempre suman el total, sin repetir.
+  const real = [{ ...compra, origin: 'por facturar', method: 'Santander', split: 3 }];
+  for (const n of [1, 2]) {
+    real.push(...C.mergeStatement(real, cuota(n)).added);
+    const e = C.expand(real);
+    assert.deepStrictEqual([e.length, e.reduce((s, t) => s + t.amount, 0), e.filter(t => t.projected).length], [3, 90000, 3 - n]);
+  }
+  // Si la cartola la trae completa, la marca se descarta.
+  const una = [{ ...compra, origin: 'por facturar', method: 'Santander', split: 3 }];
+  una.push(...C.mergeStatement(una, [{ origin: 'estado de cuenta', type: 'gasto', date: '2026-11-30', amount: 90000, merchant: 'TIENDA', method: 'Santander' }]).added);
+  assert.deepStrictEqual(C.expand(una).map(t => [t.amount, t.split]), [[90000, undefined]]);
+});
+
+test('gastos fijos, cierre estimado y comparación', () => {
+  const fijos = [{ key: 'arrendadora', name: 'Arriendo', amount: 350000, day: 5 }, { key: 'club', name: 'Club', amount: 100000, day: 31 }];
+  const filas = [{ date: '2026-02-04', merchant: 'Arrendadora', amount: 300000 }, { date: '2026-01-04', merchant: 'Club', amount: 100000 }];
+  assert.deepStrictEqual(C.fixedStatus(fijos, filas, '2026-02').map(f => [f.name, f.paid, f.left, f.date]),
+    [['Arriendo', 300000, 50000, '2026-02-05'], ['Club', 0, 100000, '2026-02-28']]);
+  // 100.000 variables en 10 días, 300.000 fijos y 50.000 por pagar, en un mes de 30 días.
+  assert.deepStrictEqual(C.forecast({ total: 400000, steady: 300000, pending: 50000, date: '2026-04-10' }), { end: 650000, daysLeft: 21 });
+  assert.deepStrictEqual(C.compareSums({ A: 10, B: 5, C: 1 }, { A: 4, D: 8, C: 1 }), [{ cat: 'D', diff: -8 }, { cat: 'A', diff: 6 }, { cat: 'B', diff: 5 }]);
+});
