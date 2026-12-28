@@ -8,7 +8,7 @@ function build() {
   let html = read('index.html');
   html = swap(html, '  <link rel="stylesheet" href="styles.css">', `<style>\n${read('styles.css')}</style>`);
   html = swap(html, '  <script src="https://accounts.google.com/gsi/client" async></script>\n', '');
-  for (const f of ['js/core.js', 'js/app.js']) html = swap(html, `  <script src="${f}"></script>`, `<script>\n${read(f)}</script>`);
+  for (const f of ['js/core.js', 'js/icons.js', 'js/app.js']) html = swap(html, `  <script src="${f}"></script>`, `<script>\n${read(f)}</script>`);
   const note = 'Generado con tools/build-apps-script.js: no editar a mano.';
   return { 'Codigo.gs': `// ${note}\n${read('js/core.js')}\n${read('apps-script/servidor.js')}`, 'Index.html': html.replace('<html', `<!-- ${note} -->\n<html`) };
 }

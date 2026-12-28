@@ -2,53 +2,91 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Mis gastos</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header><h1>Mis gastos</h1><select id="month" aria-label="Mes"></select></header>
-  <p id="total">$0</p>
-  <label class="income">Ingresos del mes <input id="income" inputmode="numeric"></label>
-  <p id="saving"></p>
-  <ul id="alerts" role="status"></ul>
-  <button id="confirm" hidden></button>
-  <section class="actions">
-    <button id="sync">Sincronizar Gmail</button>
-    <label>desde <input type="date" id="since"></label>
-  </section>
-  <section class="actions">
-    <select id="bank" aria-label="Banco"><option>BancoEstado</option><option>Santander</option></select>
-    <label class="file">Cargar estado de cuenta<input type="file" id="file" accept=".pdf,.xlsx,.xls,.csv"></label>
-  </section>
-  <details>
-    <summary>Agregar compras por facturar (Santander)</summary>
-    <label>En el banco abre tu tarjeta &gt; Por facturar, copia la lista y pégala aquí<textarea id="pending" rows="6"></textarea></label>
-    <button id="addPending">Agregar</button>
-  </details>
-  <p id="updated"></p>
+  <header>
+    <h1 id="title">Resumen</h1>
+    <div id="period">
+      <button id="prev" class="round" aria-label="Mes anterior"></button>
+      <select id="month" aria-label="Mes"></select>
+      <button id="next" class="round" aria-label="Mes siguiente"></button>
+    </div>
+  </header>
+
+  <main>
+    <section data-tab="home">
+      <div class="card hero">
+        <small id="totalLabel">Gastado</small>
+        <p id="total">$0</p>
+        <div id="meter" hidden><i></i></div>
+        <p id="saving"></p>
+        <label class="row">Ingresos del mes <input id="income" inputmode="numeric" placeholder="Agregar"></label>
+      </div>
+      <button id="confirm" class="card row link" hidden></button>
+      <div id="files"></div>
+      <div id="dups"></div>
+      <ul id="alerts" role="status"></ul>
+      <h2>Por categoría</h2>
+      <ul id="bars" class="card"></ul>
+    </section>
+
+    <section data-tab="moves" hidden>
+      <input type="search" id="search" placeholder="Buscar comercio o categoría" aria-label="Buscar">
+      <button id="chip" hidden></button>
+      <div id="list"></div>
+    </section>
+
+    <section data-tab="load" hidden>
+      <h2>Correo</h2>
+      <div class="card">
+        <label class="row">Leer correos desde <input type="date" id="since"></label>
+        <label class="row" id="autoRow">Revisar cada hora <input type="checkbox" id="auto" class="switch"></label>
+        <button id="sync" class="main">Sincronizar Gmail</button>
+      </div>
+      <p class="note">La fecha solo indica qué correos leer. Para ver otro mes, usa las flechas de Resumen o Movimientos.</p>
+      <h2>Cartola</h2>
+      <div class="card">
+        <label class="row">Banco, si es Excel o CSV <select id="bank"><option>BancoEstado</option><option>Santander</option></select></label>
+        <label class="row link file">Elegir cartola<input type="file" id="file" accept=".pdf,.xlsx,.xls,.csv"></label>
+      </div>
+      <h2>Por facturar de Santander</h2>
+      <div class="card">
+        <textarea id="pending" rows="5" aria-label="Lista por facturar" placeholder="En el banco abre tu tarjeta &gt; Por facturar, copia la lista y pégala aquí"></textarea>
+        <button id="addPending" class="row link">Agregar compras</button>
+      </div>
+      <h2>Última actualización</h2>
+      <ul id="updated" class="card"></ul>
+    </section>
+
+    <section data-tab="settings" hidden>
+      <h2>Límites mensuales</h2>
+      <div id="budgets" class="card"></div>
+      <p class="note">Te avisa en Resumen desde el 80% del límite.</p>
+      <h2>Cuenta</h2>
+      <div class="card">
+        <label class="stack">Tus nombres en transferencias propias, separados por coma<input id="ownNames"></label>
+        <label class="stack">Client ID de Google<input id="clientId" autocomplete="off"></label>
+        <button id="saveSettings" class="row link">Guardar</button>
+      </div>
+      <h2>Respaldo</h2>
+      <div class="card">
+        <button id="export" class="row link">Descargar respaldo</button>
+        <label class="row link file">Restaurar respaldo<input type="file" id="restore" accept=".json"></label>
+      </div>
+      <p class="note">El respaldo contiene tus gastos: guárdalo en un lugar privado.</p>
+    </section>
+  </main>
+
   <p id="status" role="status"></p>
   <p id="cloud"></p>
-  <section id="files"></section>
-  <section id="dups"></section>
-  <section id="bars"></section>
-  <ul id="list"></ul>
-  <details>
-    <summary>Límites mensuales por categoría</summary>
-    <div id="budgets"></div>
-  </details>
-  <details>
-    <summary>Ajustes y respaldo</summary>
-    <label>Client ID de Google<input id="clientId" autocomplete="off"></label>
-    <label>Tus nombres en transferencias propias (separados por coma)<input id="ownNames"></label>
-    <button id="saveSettings">Guardar</button>
-    <button id="auto" hidden></button>
-    <button id="export">Descargar respaldo</button>
-    <label class="file">Restaurar respaldo<input type="file" id="restore" accept=".json"></label>
-  </details>
+  <nav id="tabs" aria-label="Secciones"></nav>
   <script src="https://accounts.google.com/gsi/client" async></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="js/core.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

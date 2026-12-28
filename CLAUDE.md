@@ -10,6 +10,7 @@ Web estática (sin build ni servidor) que lee avisos de gastos en Gmail y cruza 
 ## Estructura
 - `js/core.js`: lectores de correo y cartola, cruce y categorías (lógica pura)
 - `js/app.js`: Gmail (OAuth en el navegador), importación e interfaz
+- `js/icons.js`: íconos y color por categoría (Lucide, licencia ISC); una categoría nueva necesita el suyo
 - `apps-script/servidor.js`: servidor de la versión en Google Apps Script (Gmail, guardado y revisión cada hora)
 - `apps-script/Codigo.gs` e `Index.html`: generados con `node tools/build-apps-script.js`; no editar a mano y regenerar tras cada cambio
 - `tests/`: `node --test`; `google-ficticio.js` imita los servicios de Google

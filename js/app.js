@@ -1,7 +1,7 @@
 (() => {
   const { parseEmail, parseStatementLines, isEmptyStatement, parseStatementRows, mergeStatement, parsePending, mergePending, addEmail, possibleDuplicates, joinDuplicate,
     incomeFor, budgetAlerts, classify, norm, bankOf, INTERNAL, UNCONFIRMED, CATEGORIES } = Core;
-  let onlyUnconfirmed = false;
+  let onlyCat = null; // categoría elegida en Resumen para ver sus movimientos
   const KEY = 'gastos-v1';
   const $ = id => document.getElementById(id);
   const money = n => '$' + n.toLocaleString('es-CL');
@@ -12,24 +12,42 @@
     data.settings = { clientId: '', ownNames: [], learned: {}, budgets: {}, incomes: {}, distinct: [], ...data.settings };
     data.updated = { gmail: {}, statement: {}, ...data.updated }; // última carga correcta de cada fuente
   }
+  const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const digits = s => Number(s.replace(/\D/g, ''));
   // Dentro de Google Apps Script los datos viven en la cuenta; en la web, en este navegador.
   const cloud = !!window.google?.script?.run;
   const save = () => cloud ? saveCloud() : localStorage.setItem(KEY, JSON.stringify(data));
-  const status = t => { $('status').textContent = t; };
+  let hide;
+  const status = t => {
+    $('status').textContent = t;
+    clearTimeout(hide);
+    if (!t.endsWith('…')) hide = setTimeout(() => { $('status').textContent = ''; }, 4000 + t.length * 40);
+  };
   const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: cls || '' });
+  function svg(paths) { // solo dibujos fijos de icons.js
+    const t = document.createElement('template');
+    t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+    return t.content.firstChild;
+  }
+  function catIcon(cat) {
+    const [color, paths] = Icons.categories[cat] || Icons.categories.Otros, box = el('span', '', 'icon');
+    box.style.background = color; box.append(svg(paths));
+    return box;
+  }
 
   // Pregunta en la página: confirm() y prompt() pueden estar bloqueados dentro de Apps Script.
   function ask(text, { yes = 'Sí', no = 'No', password = false } = {}) {
     return new Promise(done => {
-      const box = el('dialog'), input = el('input'), ok = el('button', yes), cancel = el('button', no);
+      const box = el('dialog'), input = el('input'), ok = el('button', yes, 'yes'), cancel = el('button', no);
       const end = value => { box.remove(); done(value); };
       input.type = 'password'; input.autocomplete = 'off';
       ok.onclick = () => end(password ? input.value : true);
       cancel.onclick = () => end(password ? null : false);
       input.onkeydown = e => { if (e.key === 'Enter') ok.click(); };
       box.oncancel = e => { e.preventDefault(); end(null); };
-      box.append(el('p', text), ...(password ? [input] : []), ok, ' ', cancel);
+      const pair = el('div', '', 'pair');
+      pair.append(cancel, ok);
+      box.append(el('p', text), ...(password ? [input] : []), pair);
       document.body.append(box); box.showModal();
     });
   }
@@ -44,7 +62,7 @@
     data.updated.gmail = r.gmail;
     auto = r.auto; files = r.files;
     renderFiles();
-    $('auto').textContent = auto ? 'Desactivar revisión automática' : 'Activar revisión automática cada hora';
+    $('auto').checked = auto;
     render();
   }
 
@@ -75,7 +93,13 @@
     return saving;
   }
 
+  function checkSince() {
+    const since = $('since').value;
+    if (!since || since > today()) throw new Error('elige una fecha de inicio que no sea futura');
+  }
+
   async function syncCloud() {
+    checkSince();
     if ((dirty || saving) && !await saveCloud()) return; // el error ya está en pantalla
     status('Leyendo correos…');
     const r = await call('syncNow', $('since').value);
@@ -86,7 +110,7 @@
   // Cartolas que te enviaste por correo con el asunto "cartola".
   function renderFiles() {
     $('files').replaceChildren(...files.map(f => {
-      const box = el('div', '', 'dup'), open = el('button', 'Revisar e importar'), drop = el('button', 'Descartar');
+      const box = el('div', '', 'card box'), pair = el('div', '', 'pair'), open = el('button', 'Revisar'), drop = el('button', 'Descartar');
       const done = async () => { files = await call('fileDone', f.key); renderFiles(); };
       open.onclick = run(async () => {
         status('Abriendo cartola…');
@@ -94,7 +118,8 @@
         if (await importStatement(new File([bytes], f.name))) await done();
       });
       drop.onclick = run(async () => { if (await ask(`¿Descartar ${f.name}? El correo no se borra.`, { yes: 'Descartar', no: 'Cancelar' })) await done(); });
-      box.append(el('p', `Cartola recibida: ${f.name}`), el('p', `De ${f.from}, ${new Date(f.time).toLocaleDateString('es-CL')}`), open, ' ', drop);
+      box.append(el('p', `Cartola recibida: ${f.name}`), el('p', `De ${f.from}, ${new Date(f.time).toLocaleDateString('es-CL')}`), pair);
+      pair.append(drop, open);
       return box;
     }));
   }
@@ -142,6 +167,7 @@
   }
 
   async function sync() {
+    checkSince();
     const token = await getToken();
     const { emailAddress } = await gmail('profile', token);
     const since = $('since').value.replace(/-/g, '/');
@@ -235,61 +261,130 @@
   }
 
   // ---------- Vista ----------
+  const TABS = { home: 'Resumen', moves: 'Movimientos', load: 'Actualizar', settings: 'Ajustes' };
+  const monthName = m => { const t = new Date(m + '-15T12:00').toLocaleDateString('es-CL', { month: 'long', year: 'numeric' }).replace(' de ', ' '); return t[0].toUpperCase() + t.slice(1); };
+  const dayName = d => { const t = new Date(d + 'T12:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' }); return t[0].toUpperCase() + t.slice(1); };
+  // Nombre legible: sin el prefijo del medio de pago ni todo en mayúsculas.
+  function pretty(name) {
+    const t = name.replace(/^(merpago|payu|dl|dein)\s*\*\s*/i, '').trim() || name;
+    return t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s.*\/-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()) : t[0].toUpperCase() + t.slice(1);
+  }
+
+  function show(tab) {
+    document.querySelectorAll('[data-tab]').forEach(x => { x.hidden = x.dataset.tab !== tab; });
+    $('title').textContent = TABS[tab];
+    $('period').hidden = !['home', 'moves'].includes(tab);
+    [...$('tabs').children].forEach(b => b.dataset.to === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+    window.scrollTo(0, 0);
+  }
+  function openCategory(cat) { onlyCat = cat; $('search').value = ''; render(); show('moves'); }
+
   function render() {
     const months = [...new Set(data.tx.map(t => t.date.slice(0, 7)))].sort().reverse();
     const current = $('month').value || months[0] || '';
-    $('month').replaceChildren(...months.map(m => new Option(m, m)));
+    $('month').replaceChildren(...months.map(m => new Option(monthName(m), m)));
     $('month').value = months.includes(current) ? current : months[0] || '';
-    const list = data.tx.filter(t => t.date.startsWith($('month').value)).sort((a, b) => b.date.localeCompare(a.date))
+    const month = $('month').value, at = months.indexOf(month);
+    $('period').style.visibility = months.length ? '' : 'hidden';
+    $('prev').disabled = at >= months.length - 1; $('next').disabled = at <= 0;
+    const list = data.tx.filter(t => t.date.startsWith(month)).sort((a, b) => b.date.localeCompare(a.date))
       .map(t => ({ t, cat: classify(t, data.settings) }));
     const spend = list.filter(x => x.cat !== INTERNAL);
     const total = spend.reduce((s, x) => s + x.t.amount, 0);
+    $('totalLabel').textContent = month ? `Gastado en ${monthName(month).split(' ')[0].toLowerCase()}` : 'Gastado';
     $('total').textContent = money(total);
-    renderSaving($('month').value, total);
+    renderSaving(month, total);
     renderDuplicates();
     renderUpdated();
     const sums = {};
     spend.forEach(x => { sums[x.cat] = (sums[x.cat] || 0) + x.t.amount; });
     const max = Math.max(1, ...Object.values(sums));
     const { budgets } = data.settings, alerts = budgetAlerts(sums, budgets);
-    $('alerts').replaceChildren(...alerts.map(a => el('li', a.over
-      ? `${a.cat}: te pasaste por ${money(a.spent - a.limit)} (límite ${money(a.limit)})`
-      : `${a.cat}: vas en ${Math.floor(a.spent / a.limit * 100)}% del límite, quedan ${money(a.limit - a.spent)}`, a.over ? 'over' : 'close')));
-    $('bars').replaceChildren(...Object.entries(sums).sort((a, b) => b[1] - a[1]).map(([cat, v]) => {
-      const alert = alerts.find(a => a.cat === cat);
-      const row = el('div', '', 'bar' + (alert ? (alert.over ? ' over' : ' close') : '')), fill = el('i');
-      fill.style.width = (v / max * 100) + '%';
-      row.append(el('span', cat), el('b', money(v) + (budgets[cat] ? ` de ${money(budgets[cat])}` : '')), fill);
-      return row;
-    }));
-    const unsure = list.filter(x => x.cat === UNCONFIRMED);
-    if (!unsure.length) onlyUnconfirmed = false;
-    $('confirm').hidden = !unsure.length;
-    $('confirm').textContent = onlyUnconfirmed ? 'Ver todos los movimientos' : `${unsure.length} por confirmar (${money(sums[UNCONFIRMED] || 0)}): elegir categoría`;
-    $('list').replaceChildren(...(onlyUnconfirmed ? unsure : list).map(({ t, cat }) => {
-      const li = el('li', '', cat === INTERNAL ? 'internal' : '');
-      const select = el('select');
-      select.append(...[...(cat === UNCONFIRMED ? [UNCONFIRMED] : []), ...CATEGORIES, INTERNAL].map(c => new Option(c, c)));
-      select.value = cat;
-      select.onchange = async () => {
-        const name = norm(t.merchant);
-        if (await ask(`¿Usar "${select.value}" para todo lo de "${t.merchant}"?`, { yes: 'Para todos', no: 'Solo este' })) {
-          data.settings.learned[name] = select.value;
-          data.tx.filter(x => norm(x.merchant) === name).forEach(x => delete x.category);
-        } else t.category = select.value;
-        save(); render();
-      };
-      const info = el('div');
-      info.append(el('strong', t.merchant), el('small', `${t.date} · ${t.method}${t.installment ? ' · cuota ' + t.installment : ''}${t.origin === 'por facturar' || t.pendingWith ? ' · por facturar' : t.card && t.origin === 'correo' && t.type === 'gasto' && !t.matchedWith ? ' · aún no está en una cartola' : ''}${t.review ? ' · revisar' : ''}`));
-      li.append(info, el('b', money(t.amount)), select);
+    $('alerts').replaceChildren(...alerts.map(a => {
+      const li = el('li', '', a.over ? 'over' : 'close');
+      li.append(el('strong', a.over ? `${a.cat}: límite superado` : `${a.cat}: cerca del límite`), a.over
+        ? `Te pasaste por ${money(a.spent - a.limit)} de un límite de ${money(a.limit)}.`
+        : `Vas en ${Math.floor(a.spent / a.limit * 100)}%. Quedan ${money(a.limit - a.spent)}.`);
       return li;
     }));
+    // Con límite, la barra muestra cuánto llevas de él; sin límite, compara con la categoría mayor.
+    $('bars').replaceChildren(...Object.entries(sums).sort((a, b) => b[1] - a[1]).map(([cat, v]) => {
+      const alert = alerts.find(a => a.cat === cat), limit = budgets[cat];
+      const li = el('li'), row = el('button', '', 'item' + (alert ? (alert.over ? ' over' : ' close') : '')), info = el('div'), line = el('span', '', 'line'), track = el('span', '', 'track'), fill = el('i');
+      fill.style.width = Math.min(100, v / (limit || max) * 100) + '%'; track.style.display = 'block'; track.append(fill);
+      line.append(el('strong', cat), el('b', money(v)));
+      info.append(line, track, el('small', `${Math.round(v / total * 100)}% del total${limit ? ` · ${Math.round(v / limit * 100)}% de tu límite de ${money(limit)}` : ''}`));
+      row.append(catIcon(cat), info); row.onclick = () => openCategory(cat);
+      li.append(row);
+      return li;
+    }));
+    if (!spend.length) $('bars').append(el('li', 'Aún no hay gastos. Carga tus datos en Actualizar.', 'empty'));
+    const unsure = list.filter(x => x.cat === UNCONFIRMED).length;
+    if (!unsure && onlyCat === UNCONFIRMED) onlyCat = null;
+    $('confirm').hidden = !unsure;
+    $('confirm').replaceChildren(el('span', `${unsure} por confirmar`), el('span', money(sums[UNCONFIRMED] || 0)));
+    renderList(list);
+  }
+
+  const flags = t => [t.method, t.installment && 'cuota ' + t.installment,
+    t.origin === 'por facturar' || t.pendingWith ? 'por facturar' : t.card && t.origin === 'correo' && t.type === 'gasto' && !t.matchedWith && 'aún no está en una cartola',
+    t.review && 'revisar'].filter(Boolean).join(' · ');
+
+  function renderList(list) {
+    const words = norm($('search').value);
+    const found = list.filter(x => (!onlyCat || x.cat === onlyCat) && (!words || norm(`${x.t.merchant} ${pretty(x.t.merchant)} ${x.cat}`).includes(words)));
+    $('chip').hidden = !onlyCat; $('chip').textContent = `${onlyCat}  ✕`; $('chip').setAttribute('aria-label', `Quitar filtro ${onlyCat}`);
+    const days = [...new Set(found.map(x => x.t.date))];
+    $('list').replaceChildren(...days.flatMap(day => {
+      const items = found.filter(x => x.t.date === day), head = el('h3', '', 'day'), group = el('ul', '', 'card');
+      head.append(el('span', dayName(day)), el('span', money(items.filter(x => x.cat !== INTERNAL).reduce((s, x) => s + x.t.amount, 0))));
+      group.append(...items.map(({ t, cat }) => {
+        const li = el('li'), row = el('button', '', 'item' + (cat === INTERNAL ? ' internal' : '')), info = el('div');
+        info.append(el('strong', pretty(t.merchant)), el('small', `${cat} · ${flags(t)}`));
+        row.append(catIcon(cat), info, el('b', money(t.amount)));
+        row.onclick = () => openMove(t, cat);
+        li.append(row);
+        return li;
+      }));
+      return [head, group];
+    }));
+    if (!found.length) $('list').append(el('p', 'No hay movimientos que mostrar.', 'empty'));
+  }
+
+  // Detalle de un movimiento y cambio de categoría.
+  function openMove(t, cat) {
+    const box = el('dialog', '', 'sheet'), top = el('div', '', 'top'), close = el('button', 'Cerrar'), grid = el('div', '', 'grid');
+    const all = el('input', '', 'switch'), row = el('label', `Usar para todo lo de ${pretty(t.merchant)}`, 'card row');
+    // Una transferencia a una persona puede ser por algo distinto cada vez.
+    all.type = 'checkbox'; all.checked = t.type !== 'transferencia'; row.append(all);
+    const end = () => { box.close(); box.remove(); };
+    close.onclick = end; box.oncancel = end;
+    box.onclick = e => { if (e.target === box) end(); };
+    top.append(el('h3', pretty(t.merchant)), close);
+    grid.append(...[...CATEGORIES, INTERNAL].map(c => {
+      const b = el('button');
+      b.append(catIcon(c), el('span', c)); b.setAttribute('aria-pressed', c === cat);
+      b.onclick = () => {
+        const name = norm(t.merchant);
+        if (all.checked) {
+          data.settings.learned[name] = c;
+          data.tx.filter(x => norm(x.merchant) === name).forEach(x => delete x.category);
+        } else t.category = c;
+        end(); save(); render(); status(`${pretty(t.merchant)}: ${c}`);
+      };
+      return b;
+    }));
+    box.append(top, el('p', money(t.amount), 'big'), el('small', `${dayName(t.date)} · ${flags(t)}${pretty(t.merchant) === t.merchant ? '' : ` · ${t.merchant}`}`), row, grid);
+    document.body.append(box); box.showModal();
   }
 
   function renderSaving(month, total) {
     const income = month && incomeFor(data.settings.incomes, month);
+    $('meter').hidden = !income;
     $('income').value = income ? income.amount.toLocaleString('es-CL') : '';
     if (!income) return void ($('saving').textContent = 'Anota tus ingresos del mes para ver cuánto te queda.');
+    $('meter').className = total > income.amount ? 'over' : '';
+    $('meter').firstChild.style.width = Math.min(100, total / income.amount * 100) + '%';
     const left = income.amount - total;
     $('saving').textContent = (left >= 0 ? `Te quedan ${money(left)} (${Math.round(left / income.amount * 100)}% de tus ingresos)` : `Gastaste ${money(-left)} más de lo que ingresó`) +
       (income.estimated ? '. Ingreso estimado con el último mes anotado.' : '');
@@ -298,35 +393,47 @@
   function renderUpdated() {
     const when = ms => new Date(ms).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     const { gmail: mails, statement, pending } = data.updated;
-    const lines = Object.entries(mails).map(([mail, ms]) => `Gmail ${mail}: ${when(ms)}`);
-    if (!lines.length) lines.push('Gmail: sin sincronizar');
-    if (pending) lines.push(`Por facturar Santander: ${when(pending)}`);
-    lines.push(...Object.entries(statement).map(([bank, ms]) => `Cartola ${bank}: ${when(ms)}`));
-    $('updated').replaceChildren(el('strong', 'Última actualización'), ...lines.map(l => el('span', l)));
+    const lines = Object.entries(mails).map(([mail, ms]) => [mail, when(ms)]);
+    if (!lines.length) lines.push(['Gmail', 'Sin sincronizar']);
+    if (pending) lines.push(['Por facturar Santander', when(pending)]);
+    lines.push(...Object.entries(statement).map(([bank, ms]) => [`Cartola ${bank}`, when(ms)]));
+    $('updated').replaceChildren(...lines.map(([name, date]) => { const li = el('li'); li.append(el('span', name), el('span', date)); return li; }));
   }
 
   function renderDuplicates() {
     const pairs = possibleDuplicates(data.tx, data.settings.distinct);
     $('dups').replaceChildren(...(pairs.length ? [el('h2', `Posibles duplicados: ${pairs.length}`)] : []), ...pairs.map(([a, b]) => {
-      const box = el('div', '', 'dup'), same = el('button', 'Es el mismo'), other = el('button', 'Son distintos');
-      const line = t => el('p', `${t.date} · ${t.merchant} · ${money(t.amount)} (${t.origin})`);
+      const box = el('div', '', 'card box'), pair = el('div', '', 'pair'), same = el('button', 'Es el mismo'), other = el('button', 'Son distintos');
+      const line = t => el('p', `${pretty(t.merchant)}, ${money(t.amount)} · ${dayName(t.date)} · ${t.origin}`);
       same.onclick = () => { joinDuplicate(data.tx, a, b); save(); render(); };
       other.onclick = () => { data.settings.distinct.push(a.id + '|' + b.id); save(); render(); };
-      box.append(line(a), line(b), same, ' ', other);
+      pair.append(other, same); box.append(line(a), line(b), pair);
       return box;
     }));
   }
 
   // ---------- Eventos ----------
-  const run = fn => async (...a) => { try { await fn(...a); } catch (e) { status('Error: ' + e.message); } };
+  const run = fn => async (...a) => { try { await fn(...a); } catch (e) { status('Error: ' + e.message); $('auto').checked = auto; } };
+  $('since').max = today();
   $('since').value = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
   $('sync').onclick = run(cloud ? syncCloud : sync);
-  $('auto').onclick = run(async () => {
+  $('auto').onchange = run(async () => {
     applyCloud(await call('setAuto', !auto, rev));
     status(auto ? 'Revisaré tu correo cada hora, aunque la app esté cerrada.' : 'Revisión automática desactivada.');
   });
   $('month').onchange = render;
-  $('confirm').onclick = () => { onlyUnconfirmed = !onlyUnconfirmed; render(); $('list').scrollIntoView(); };
+  for (const [id, step] of [['prev', 1], ['next', -1]]) {
+    $(id).append(svg(Icons.ui[id]));
+    $(id).onclick = () => { $('month').selectedIndex += step; render(); };
+  }
+  $('tabs').append(...Object.entries(TABS).map(([tab, name]) => {
+    const b = el('button');
+    b.dataset.to = tab; b.append(svg(Icons.ui[tab]), el('span', name)); b.onclick = () => show(tab);
+    return b;
+  }));
+  $('confirm').onclick = () => openCategory(UNCONFIRMED);
+  $('chip').onclick = () => { onlyCat = null; render(); };
+  $('search').oninput = render;
   $('income').onchange = () => {
     const month = $('month').value, value = digits($('income').value);
     if (!month) return;
@@ -339,7 +446,7 @@
     renderBudgets();
   };
   const renderBudgets = () => $('budgets').replaceChildren(...CATEGORIES.map(cat => {
-    const label = el('label', cat), input = el('input');
+    const label = el('label', '', 'row'), name = el('span', cat), input = el('input');
     input.inputMode = 'numeric'; input.placeholder = 'Sin límite';
     const show = () => { input.value = data.settings.budgets[cat]?.toLocaleString('es-CL') || ''; };
     input.onchange = () => {
@@ -347,7 +454,7 @@
       if (value) data.settings.budgets[cat] = value; else delete data.settings.budgets[cat];
       save(); show(); render();
     };
-    show(); label.append(input);
+    show(); label.append(name, input);
     return label;
   }));
   $('file').onchange = run(async e => { const f = e.target.files[0]; e.target.value = ''; if (f) await importStatement(f); });
@@ -375,9 +482,9 @@
     save(); showSettings(); render(); status('Respaldo restaurado.');
   });
   $('clientId').parentElement.hidden = cloud;
-  $('auto').hidden = !cloud;
+  $('autoRow').hidden = !cloud;
   setData(cloud ? {} : JSON.parse(localStorage.getItem(KEY) || '{}'));
-  showSettings(); render();
+  showSettings(); render(); show('home');
   if (cloud) {
     // Hasta cargar los datos no se puede tocar nada: así no se guarda una lista vacía encima.
     document.body.inert = true; status('Cargando…');
