@@ -82,7 +82,7 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
       <button id="prev" class="round" aria-label="Mes anterior"></button>
       <select id="month" aria-label="Mes"></select>
       <button id="next" class="round" aria-label="Mes siguiente"></button>
-      <button id="add" class="round" aria-label="Agregar gasto"></button>
+      <button id="add" class="round" aria-label="Agregar gasto o devolución"></button>
     </div>
   </header>
 
@@ -619,7 +619,7 @@ window.Icons = {
   let onlyCat = null; // categoría elegida en Resumen para ver sus movimientos
   const KEY = 'gastos-v1';
   const $ = id => document.getElementById(id);
-  const money = n => '$' + n.toLocaleString('es-CL');
+  const money = n => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('es-CL');
   const data = {};
   function setData(d) {
     Object.keys(data).forEach(k => delete data[k]);
@@ -943,7 +943,7 @@ window.Icons = {
     const soon = all.filter(x => x.t.projected && x.t.date > day && x.cat !== INTERNAL);
     renderSaving(month, total, live && {
       pending: fixed.reduce((s, f) => s + f.left, 0) + soon.filter(x => x.t.date.startsWith(month)).reduce((s, x) => s + x.t.amount, 0),
-      steady: spend.filter(x => x.t.installment || fixed.some(f => f.key === norm(x.t.merchant))).reduce((s, x) => s + x.t.amount, 0) });
+      steady: spend.filter(x => x.t.installment || x.t.type === 'devolucion' || fixed.some(f => f.key === norm(x.t.merchant))).reduce((s, x) => s + x.t.amount, 0) });
     renderFixed(live, fixed, day);
     renderComing(soon);
     renderDuplicates();
@@ -967,9 +967,9 @@ window.Icons = {
     $('bars').replaceChildren(...Object.entries(sums).sort((a, b) => b[1] - a[1]).map(([cat, v]) => {
       const alert = alerts.find(a => a.cat === cat), limit = budgets[cat];
       const li = el('li'), row = el('button', '', 'item' + (alert ? (alert.over ? ' over' : ' close') : '')), info = el('div'), line = el('span', '', 'line'), track = el('span', '', 'track'), fill = el('i');
-      fill.style.width = Math.min(100, v / (limit || max) * 100) + '%'; track.style.display = 'block'; track.append(fill);
+      fill.style.width = Math.max(0, Math.min(100, v / (limit || max) * 100)) + '%'; track.style.display = 'block'; track.append(fill);
       line.append(el('strong', cat), el('b', money(v)));
-      info.append(line, track, el('small', `${Math.round(v / total * 100)}% del total${limit ? ` · ${Math.round(v / limit * 100)}% de tu límite de ${money(limit)}` : ''}`));
+      info.append(line, track, el('small', v <= 0 ? 'Te devolvieron lo gastado o más' : total <= 0 ? '' : `${Math.round(v / total * 100)}% del total${limit ? ` · ${Math.round(v / limit * 100)}% de tu límite de ${money(limit)}` : ''}`));
       row.append(catIcon(cat), info); row.onclick = () => openCategory(cat);
       li.append(row);
       return li;
@@ -1031,7 +1031,7 @@ window.Icons = {
       const totals = months.map(m => sum(of(m))), max = Math.max(1, ...totals), card = el('div', '', 'card'), columns = el('div', '', 'columns');
       months.forEach((m, i) => {
         const b = el('button', '', m === partial ? 'partial' : ''), plot = el('span', '', 'plot'), bar = el('i');
-        bar.style.height = totals[i] / max * 100 + 'px';
+        bar.style.height = Math.max(0, totals[i]) / max * 100 + 'px';
         plot.append(el('span', compact(totals[i])), bar); b.append(plot, el('small', short(m)));
         b.setAttribute('aria-label', `${monthName(m)}: ${money(totals[i])}`); b.title = `${monthName(m)}: ${money(totals[i])}`;
         b.setAttribute('aria-pressed', m === month);
@@ -1122,14 +1122,17 @@ window.Icons = {
     });
   }
 
+  // Dinero que te devuelven (un amigo, el seguro): movimiento con monto negativo.
+  const REFUND = 'Devolución';
   async function addManual() {
-    const v = await form('Agregar gasto', { amount: { label: 'Monto', numeric: true, placeholder: '$0' }, merchant: { label: 'Comercio', placeholder: 'Ej.: feria' },
+    const v = await form('Agregar movimiento', { kind: { label: 'Tipo', options: ['Gasto', REFUND], value: 'Gasto' }, amount: { label: 'Monto', numeric: true, placeholder: '$0' }, merchant: { label: 'Comercio o persona', placeholder: 'Ej.: feria' },
       date: { label: 'Fecha', type: 'date', value: today(), max: today() }, category: { label: 'Categoría', options: [...CATEGORIES, UNCONFIRMED], value: UNCONFIRMED }, note: { label: 'Comentario', optional: true, placeholder: 'Opcional' } }, { yes: 'Agregar' });
     if (!v) return;
-    const { category, note, ...t } = v;
-    data.tx.push({ id: 'man:' + crypto.randomUUID(), origin: 'a mano', type: 'gasto', method: 'Efectivo', ...t, ...(category !== UNCONFIRMED && { category }), ...(note && { note }) });
+    const { kind, category, note, ...t } = v, refund = kind === REFUND;
+    if (refund) t.amount = -t.amount; // resta del gasto de su categoría
+    data.tx.push({ id: 'man:' + crypto.randomUUID(), origin: 'a mano', type: refund ? 'devolucion' : 'gasto', method: refund ? REFUND : 'Efectivo', ...t, ...(category !== UNCONFIRMED && { category }), ...(note && { note }) });
     $('month').add(new Option(monthName(t.date.slice(0, 7)), t.date.slice(0, 7))); $('month').value = t.date.slice(0, 7);
-    render(); status('Gasto agregado.'); await save();
+    render(); status(refund ? 'Devolución agregada.' : 'Gasto agregado.'); await save();
   }
 
   async function editFixed(key, name, amount, day) {
@@ -1222,13 +1225,13 @@ window.Icons = {
       const right = el('span', '', 'line'); right.style.alignItems = 'center'; right.append(per, select); label.append(right); extra.append(label);
     }
     fixed.onclick = run(async () => { end(); await editFixed(norm(t.merchant), pretty(t.merchant), t.amount, Number(t.date.slice(8))); });
-    if (cat !== INTERNAL && !t.installment) extra.append(fixed);
+    if (cat !== INTERNAL && !t.installment && t.type !== 'devolucion') extra.append(fixed);
     if (t.origin === 'a mano') {
-      const drop = el('button', 'Eliminar gasto', 'row danger');
+      const drop = el('button', 'Eliminar', 'row danger');
       drop.onclick = run(async () => {
         if (!await ask(`¿Eliminar ${pretty(t.merchant)}, ${money(t.amount)}?`, { yes: 'Eliminar', no: 'Cancelar' })) return;
         note.value = t.note || ''; end();
-        data.tx = data.tx.filter(x => x.id !== t.id); render(); status('Gasto eliminado.'); await save();
+        data.tx = data.tx.filter(x => x.id !== t.id); render(); status('Movimiento eliminado.'); await save();
       });
       extra.append(drop);
     }

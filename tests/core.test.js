@@ -290,3 +290,11 @@ test('un viaje de madrugada (hora de un dígito) no se cuenta dos veces', () => 
   assert.equal(tx.length, 1);
   assert.equal(tx[0].id, 'uber:2026121301:07');
 });
+
+test('una devolución resta de su gasto fijo y no se cruza con compras', () => {
+  const paid = { id: 'a', origin: 'correo', type: 'gasto', date: '2026-12-05', amount: 20000, merchant: 'Seguro', method: 'Tarjeta 1234' };
+  const back = { id: 'b', origin: 'a mano', type: 'devolucion', date: '2026-12-06', amount: -5000, merchant: 'Seguro', method: 'Devolución' };
+  assert.equal(C.fixedStatus([{ key: 'seguro', amount: 20000, day: 5 }], C.expand([paid, back]), '2026-12')[0].left, 5000);
+  assert.deepEqual(C.possibleDuplicates([paid, back]), []);
+  assert.equal(C.classify(back, { learned: { seguro: 'Salud' } }), 'Salud');
+});
