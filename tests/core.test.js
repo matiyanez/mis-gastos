@@ -227,3 +227,24 @@ test('no une gastos pagados con tarjetas distintas', () => {
     for (const tx of [a, b, c]) assert.deepStrictEqual([tx.length, C.possibleDuplicates(tx).length], [total, 0], card);
   }
 });
+
+test('el comentario sobrevive a cada cruce', () => {
+  // Por facturar -> lista pegada de nuevo -> cartola.
+  const tx = [];
+  pega(tx, dia28);
+  Object.assign(tx[0], { note: 'con amigos', category: 'Viajes' });
+  pega(tx, dia28);
+  assert.deepStrictEqual([tx.length, tx[0].note, tx[0].category], [1, 'con amigos', 'Viajes']);
+  tx.push(...C.mergeStatement(tx, [{ origin: 'estado de cuenta', type: 'gasto', date: '2026-12-28', amount: 5000, merchant: 'CAFE FICTICIO', method: 'Santander' }]).added);
+  assert.deepStrictEqual([tx.length, tx[0].origin, tx[0].note], [1, 'estado de cuenta', 'con amigos']);
+
+  // Compra en cuotas: pasa del aviso a la primera cuota y de ahí a las siguientes.
+  const cuotas = [{ ...compra, note: 'regalo' }];
+  for (const n of [1, 2]) cuotas.push(...C.mergeStatement(cuotas, cuota(n)).added);
+  assert.deepStrictEqual(cuotas.filter(t => t.installment).map(t => t.note), ['regalo', 'regalo']);
+
+  // Unión manual de un posible duplicado.
+  const a = { ...compra }, b = { ...compra, id: 'st:1', origin: 'estado de cuenta', note: 'escritorio' }, par = [a, b];
+  C.joinDuplicate(par, a, b);
+  assert.deepStrictEqual([par.length, par[0].note], [1, 'escritorio']);
+});

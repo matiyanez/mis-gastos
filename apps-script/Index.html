@@ -92,7 +92,7 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
     </section>
 
     <section data-tab="moves" hidden>
-      <input type="search" id="search" placeholder="Buscar comercio o categoría" aria-label="Buscar">
+      <input type="search" id="search" placeholder="Buscar comercio, categoría o comentario" aria-label="Buscar">
       <button id="chip" hidden></button>
       <div id="list"></div>
     </section>
@@ -341,14 +341,17 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
   }
 
   // La lista es una foto: reemplaza lo "por facturar" desde su primer día. Lo anterior espera su cartola.
+  // Lo que la persona escribió en un movimiento: debe sobrevivir a cada cruce.
+  const own = t => ({ ...(t?.category && { category: t.category }), ...(t?.note && { note: t.note }) });
+
   function mergePending(tx, rows) {
     if (!rows.length) return { added: 0, matched: 0 };
     const bank = rows[0].method, from = rows.map(r => r.date).sort()[0];
-    const categories = {}, seen = {}, used = new Set();
+    const kept = {}, seen = {}, used = new Set();
     let added = 0, matched = 0;
     for (let i = tx.length - 1; i >= 0; i--) {
       if (tx[i].origin === PENDING && tx[i].method === bank && tx[i].date >= from) {
-        if (tx[i].category) categories[tx[i].id] = tx[i].category;
+        kept[tx[i].id] = own(tx[i]);
         tx.splice(i, 1);
       } else if (tx[i].pendingDate >= from) { delete tx[i].pendingWith; delete tx[i].pendingDate; }
     }
@@ -362,20 +365,20 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
       if (billed) { used.add(billed.id); matched++; continue; }
       const twin = row.type === 'gasto' && closest(tx.filter(t => cardMail(t) && sameCard(t, row) && !t.pendingWith && t.amount === row.amount && near(t.date, row.date)), row);
       if (twin) { twin.pendingWith = id; twin.pendingDate = row.date; matched++; continue; }
-      tx.push({ ...row, id, ...(categories[id] && { category: categories[id] }) });
+      tx.push({ ...row, id, ...kept[id] });
       added++;
     }
     return { added, matched };
   }
 
-  // Quita el movimiento "por facturar" que esta fila de la cartola confirma, y conserva su categoría.
+  // Quita el movimiento "por facturar" que esta fila de la cartola confirma, y conserva su categoría y comentario.
   function takePending(tx, row) {
     const same = t => t.origin === PENDING && t.method === row.method && t.type === row.type;
     const hit = closest(tx.filter(t => same(t) && (row.installment
       ? [row.total, row.amount].includes(t.amount) && near(t.date, row.purchaseDate)
       : t.amount === row.amount && near(t.date, row.date))), row);
     if (hit) tx.splice(tx.indexOf(hit), 1);
-    return hit?.category ? { category: hit.category } : {};
+    return own(hit);
   }
 
   const cardMail = t => t.origin === 'correo' && t.type !== 'interno' && !t.matchedWith && (t.method !== 'Mercado Pago' || t.joined);
@@ -385,8 +388,8 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
     const i = tx.findIndex(x => x.id === t.id);
     if (i >= 0) {
       if ((t.rank || 0) <= (tx[i].rank || 0)) return false;
-      const { category, matchedWith, pendingWith, pendingDate, type } = tx[i];
-      tx[i] = { ...t, type, ...(category && { category }), ...(matchedWith && { matchedWith }), ...(pendingWith && { pendingWith, pendingDate }) };
+      const { matchedWith, pendingWith, pendingDate, type } = tx[i];
+      tx[i] = { ...t, type, ...own(tx[i]), ...(matchedWith && { matchedWith }), ...(pendingWith && { pendingWith, pendingDate }) };
       return true;
     }
     if (cardMail(t)) {
@@ -395,12 +398,12 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
         const j = tx.findIndex(x => x.origin === 'estado de cuenta' && x.type === 'gasto' && !x.installment && sameCard(x, t) && x.amount === t.amount && near(x.date, t.date));
         if (j >= 0) {
           const [row] = tx.splice(j, 1);
-          t = { ...t, matchedWith: [row.id], ...(row.category && { category: row.category }) };
+          t = { ...t, matchedWith: [row.id], ...own(row) };
         } else {
           const row = closest(tx.filter(x => x.origin === PENDING && x.type === 'gasto' && sameCard(x, t) && x.amount === t.amount && near(x.date, t.date)), t);
           if (row) {
             tx.splice(tx.indexOf(row), 1);
-            t = { ...t, pendingWith: row.id, pendingDate: row.date, ...(row.category && { category: row.category }) };
+            t = { ...t, pendingWith: row.id, pendingDate: row.date, ...own(row) };
           }
         }
       }
@@ -422,7 +425,8 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
         // El correo trae la compra completa: pasa a interno porque se cuenta cuota a cuota.
         const full = existing.find(t => cardMail(t) && sameCard(t, row) && !used.has(t.id) && t.amount === row.total && near(t.date, row.purchaseDate));
         if (full) full.type = 'interno';
-        added.push({ ...row, ...takePending(existing, row), id });
+        const sibling = [...existing, ...added].find(t => t.installment && t.method === row.method && t.total === row.total && t.purchaseDate === row.purchaseDate && norm(t.merchant) === norm(row.merchant));
+        added.push({ ...row, ...own(full), ...own(sibling), ...takePending(existing, row), id });
         continue;
       }
       const twin = row.type === 'gasto' && existing.find(t => cardMail(t) && sameCard(t, row) && !used.has(t.id) && t.amount === row.amount && near(t.date, row.date));
@@ -450,13 +454,13 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
 
   // La persona confirmó que a (correo o por facturar) y b son el mismo gasto: queda uno.
   function joinDuplicate(tx, a, b) {
-    const category = a.category || b.category;
+    const mine = { ...own(b), ...own(a) };
     if (a.origin === 'correo') {
       tx.splice(tx.indexOf(b), 1);
-      Object.assign(a, { joined: true }, category && { category }, b.origin === PENDING ? { pendingWith: b.id, pendingDate: b.date } : { matchedWith: [b.id] });
+      Object.assign(a, { joined: true }, mine, b.origin === PENDING ? { pendingWith: b.id, pendingDate: b.date } : { matchedWith: [b.id] });
     } else {
       tx.splice(tx.indexOf(a), 1);
-      if (category) b.category = category;
+      Object.assign(b, mine);
     }
   }
 
@@ -906,7 +910,7 @@ window.Icons = {
 
   function renderList(list) {
     const words = norm($('search').value);
-    const found = list.filter(x => (!onlyCat || x.cat === onlyCat) && (!words || norm(`${x.t.merchant} ${pretty(x.t.merchant)} ${x.cat}`).includes(words)));
+    const found = list.filter(x => (!onlyCat || x.cat === onlyCat) && (!words || norm(`${x.t.merchant} ${pretty(x.t.merchant)} ${x.cat} ${x.t.note || ''}`).includes(words)));
     $('chip').hidden = !onlyCat; $('chip').textContent = `${onlyCat}  ✕`; $('chip').setAttribute('aria-label', `Quitar filtro ${onlyCat}`);
     const days = [...new Set(found.map(x => x.t.date))];
     $('list').replaceChildren(...days.flatMap(day => {
@@ -914,7 +918,7 @@ window.Icons = {
       head.append(el('span', dayName(day)), el('span', money(items.filter(x => x.cat !== INTERNAL).reduce((s, x) => s + x.t.amount, 0))));
       group.append(...items.map(({ t, cat }) => {
         const li = el('li'), row = el('button', '', 'item' + (cat === INTERNAL ? ' internal' : '')), info = el('div');
-        info.append(el('strong', pretty(t.merchant)), el('small', `${cat} · ${flags(t)}`));
+        info.append(el('strong', pretty(t.merchant)), el('small', [t.note, cat, flags(t)].filter(Boolean).join(' · ')));
         row.append(catIcon(cat), info, el('b', money(t.amount)));
         row.onclick = () => openMove(t, cat);
         li.append(row);
@@ -927,11 +931,20 @@ window.Icons = {
 
   // Detalle de un movimiento y cambio de categoría.
   function openMove(t, cat) {
-    const box = el('dialog', '', 'sheet'), top = el('div', '', 'top'), close = el('button', 'Cerrar'), grid = el('div', '', 'grid');
-    const all = el('input', '', 'switch'), row = el('label', `Usar para todo lo de ${pretty(t.merchant)}`, 'card row');
+    const box = el('dialog', '', 'sheet'), top = el('div', '', 'top'), close = el('button', 'Listo'), grid = el('div', '', 'grid');
+    const all = el('input', '', 'switch'), row = el('label', `Misma categoría para todo lo de ${pretty(t.merchant)}`, 'card row');
     // Una transferencia a una persona puede ser por algo distinto cada vez.
     all.type = 'checkbox'; all.checked = t.type !== 'transferencia'; row.append(all);
-    const end = () => { box.close(); box.remove(); };
+    const note = el('input'), noteRow = el('label', 'Comentario', 'card stack');
+    note.value = t.note || ''; note.maxLength = 120; note.placeholder = 'Ej.: regalo de cumpleaños'; noteRow.append(note);
+    const end = () => {
+      const text = note.value.trim();
+      box.close(); box.remove();
+      if (text === (t.note || '')) return;
+      if (text) t.note = text; else delete t.note;
+      save(); render(); status(text ? 'Comentario guardado.' : 'Comentario borrado.');
+    };
+    note.onkeydown = e => { if (e.key === 'Enter') end(); };
     close.onclick = end; box.oncancel = end;
     box.onclick = e => { if (e.target === box) end(); };
     top.append(el('h3', pretty(t.merchant)), close);
@@ -948,8 +961,8 @@ window.Icons = {
       };
       return b;
     }));
-    box.append(top, el('p', money(t.amount), 'big'), el('small', `${dayName(t.date)} · ${flags(t)}${pretty(t.merchant) === t.merchant ? '' : ` · ${t.merchant}`}`), row, grid);
-    document.body.append(box); box.showModal();
+    box.append(top, el('p', money(t.amount), 'big'), el('small', `${dayName(t.date)} · ${flags(t)}${pretty(t.merchant) === t.merchant ? '' : ` · ${t.merchant}`}`), noteRow, row, grid);
+    document.body.append(box); box.showModal(); close.focus();
   }
 
   function renderSaving(month, total) {

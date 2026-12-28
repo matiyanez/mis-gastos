@@ -362,7 +362,7 @@
 
   function renderList(list) {
     const words = norm($('search').value);
-    const found = list.filter(x => (!onlyCat || x.cat === onlyCat) && (!words || norm(`${x.t.merchant} ${pretty(x.t.merchant)} ${x.cat}`).includes(words)));
+    const found = list.filter(x => (!onlyCat || x.cat === onlyCat) && (!words || norm(`${x.t.merchant} ${pretty(x.t.merchant)} ${x.cat} ${x.t.note || ''}`).includes(words)));
     $('chip').hidden = !onlyCat; $('chip').textContent = `${onlyCat}  ✕`; $('chip').setAttribute('aria-label', `Quitar filtro ${onlyCat}`);
     const days = [...new Set(found.map(x => x.t.date))];
     $('list').replaceChildren(...days.flatMap(day => {
@@ -370,7 +370,7 @@
       head.append(el('span', dayName(day)), el('span', money(items.filter(x => x.cat !== INTERNAL).reduce((s, x) => s + x.t.amount, 0))));
       group.append(...items.map(({ t, cat }) => {
         const li = el('li'), row = el('button', '', 'item' + (cat === INTERNAL ? ' internal' : '')), info = el('div');
-        info.append(el('strong', pretty(t.merchant)), el('small', `${cat} · ${flags(t)}`));
+        info.append(el('strong', pretty(t.merchant)), el('small', [t.note, cat, flags(t)].filter(Boolean).join(' · ')));
         row.append(catIcon(cat), info, el('b', money(t.amount)));
         row.onclick = () => openMove(t, cat);
         li.append(row);
@@ -383,11 +383,20 @@
 
   // Detalle de un movimiento y cambio de categoría.
   function openMove(t, cat) {
-    const box = el('dialog', '', 'sheet'), top = el('div', '', 'top'), close = el('button', 'Cerrar'), grid = el('div', '', 'grid');
-    const all = el('input', '', 'switch'), row = el('label', `Usar para todo lo de ${pretty(t.merchant)}`, 'card row');
+    const box = el('dialog', '', 'sheet'), top = el('div', '', 'top'), close = el('button', 'Listo'), grid = el('div', '', 'grid');
+    const all = el('input', '', 'switch'), row = el('label', `Misma categoría para todo lo de ${pretty(t.merchant)}`, 'card row');
     // Una transferencia a una persona puede ser por algo distinto cada vez.
     all.type = 'checkbox'; all.checked = t.type !== 'transferencia'; row.append(all);
-    const end = () => { box.close(); box.remove(); };
+    const note = el('input'), noteRow = el('label', 'Comentario', 'card stack');
+    note.value = t.note || ''; note.maxLength = 120; note.placeholder = 'Ej.: regalo de cumpleaños'; noteRow.append(note);
+    const end = () => {
+      const text = note.value.trim();
+      box.close(); box.remove();
+      if (text === (t.note || '')) return;
+      if (text) t.note = text; else delete t.note;
+      save(); render(); status(text ? 'Comentario guardado.' : 'Comentario borrado.');
+    };
+    note.onkeydown = e => { if (e.key === 'Enter') end(); };
     close.onclick = end; box.oncancel = end;
     box.onclick = e => { if (e.target === box) end(); };
     top.append(el('h3', pretty(t.merchant)), close);
@@ -404,8 +413,8 @@
       };
       return b;
     }));
-    box.append(top, el('p', money(t.amount), 'big'), el('small', `${dayName(t.date)} · ${flags(t)}${pretty(t.merchant) === t.merchant ? '' : ` · ${t.merchant}`}`), row, grid);
-    document.body.append(box); box.showModal();
+    box.append(top, el('p', money(t.amount), 'big'), el('small', `${dayName(t.date)} · ${flags(t)}${pretty(t.merchant) === t.merchant ? '' : ` · ${t.merchant}`}`), noteRow, row, grid);
+    document.body.append(box); box.showModal(); close.focus();
   }
 
   function renderSaving(month, total) {

@@ -196,14 +196,17 @@
   }
 
   // La lista es una foto: reemplaza lo "por facturar" desde su primer día. Lo anterior espera su cartola.
+  // Lo que la persona escribió en un movimiento: debe sobrevivir a cada cruce.
+  const own = t => ({ ...(t?.category && { category: t.category }), ...(t?.note && { note: t.note }) });
+
   function mergePending(tx, rows) {
     if (!rows.length) return { added: 0, matched: 0 };
     const bank = rows[0].method, from = rows.map(r => r.date).sort()[0];
-    const categories = {}, seen = {}, used = new Set();
+    const kept = {}, seen = {}, used = new Set();
     let added = 0, matched = 0;
     for (let i = tx.length - 1; i >= 0; i--) {
       if (tx[i].origin === PENDING && tx[i].method === bank && tx[i].date >= from) {
-        if (tx[i].category) categories[tx[i].id] = tx[i].category;
+        kept[tx[i].id] = own(tx[i]);
         tx.splice(i, 1);
       } else if (tx[i].pendingDate >= from) { delete tx[i].pendingWith; delete tx[i].pendingDate; }
     }
@@ -217,20 +220,20 @@
       if (billed) { used.add(billed.id); matched++; continue; }
       const twin = row.type === 'gasto' && closest(tx.filter(t => cardMail(t) && sameCard(t, row) && !t.pendingWith && t.amount === row.amount && near(t.date, row.date)), row);
       if (twin) { twin.pendingWith = id; twin.pendingDate = row.date; matched++; continue; }
-      tx.push({ ...row, id, ...(categories[id] && { category: categories[id] }) });
+      tx.push({ ...row, id, ...kept[id] });
       added++;
     }
     return { added, matched };
   }
 
-  // Quita el movimiento "por facturar" que esta fila de la cartola confirma, y conserva su categoría.
+  // Quita el movimiento "por facturar" que esta fila de la cartola confirma, y conserva su categoría y comentario.
   function takePending(tx, row) {
     const same = t => t.origin === PENDING && t.method === row.method && t.type === row.type;
     const hit = closest(tx.filter(t => same(t) && (row.installment
       ? [row.total, row.amount].includes(t.amount) && near(t.date, row.purchaseDate)
       : t.amount === row.amount && near(t.date, row.date))), row);
     if (hit) tx.splice(tx.indexOf(hit), 1);
-    return hit?.category ? { category: hit.category } : {};
+    return own(hit);
   }
 
   const cardMail = t => t.origin === 'correo' && t.type !== 'interno' && !t.matchedWith && (t.method !== 'Mercado Pago' || t.joined);
@@ -240,8 +243,8 @@
     const i = tx.findIndex(x => x.id === t.id);
     if (i >= 0) {
       if ((t.rank || 0) <= (tx[i].rank || 0)) return false;
-      const { category, matchedWith, pendingWith, pendingDate, type } = tx[i];
-      tx[i] = { ...t, type, ...(category && { category }), ...(matchedWith && { matchedWith }), ...(pendingWith && { pendingWith, pendingDate }) };
+      const { matchedWith, pendingWith, pendingDate, type } = tx[i];
+      tx[i] = { ...t, type, ...own(tx[i]), ...(matchedWith && { matchedWith }), ...(pendingWith && { pendingWith, pendingDate }) };
       return true;
     }
     if (cardMail(t)) {
@@ -250,12 +253,12 @@
         const j = tx.findIndex(x => x.origin === 'estado de cuenta' && x.type === 'gasto' && !x.installment && sameCard(x, t) && x.amount === t.amount && near(x.date, t.date));
         if (j >= 0) {
           const [row] = tx.splice(j, 1);
-          t = { ...t, matchedWith: [row.id], ...(row.category && { category: row.category }) };
+          t = { ...t, matchedWith: [row.id], ...own(row) };
         } else {
           const row = closest(tx.filter(x => x.origin === PENDING && x.type === 'gasto' && sameCard(x, t) && x.amount === t.amount && near(x.date, t.date)), t);
           if (row) {
             tx.splice(tx.indexOf(row), 1);
-            t = { ...t, pendingWith: row.id, pendingDate: row.date, ...(row.category && { category: row.category }) };
+            t = { ...t, pendingWith: row.id, pendingDate: row.date, ...own(row) };
           }
         }
       }
@@ -277,7 +280,8 @@
         // El correo trae la compra completa: pasa a interno porque se cuenta cuota a cuota.
         const full = existing.find(t => cardMail(t) && sameCard(t, row) && !used.has(t.id) && t.amount === row.total && near(t.date, row.purchaseDate));
         if (full) full.type = 'interno';
-        added.push({ ...row, ...takePending(existing, row), id });
+        const sibling = [...existing, ...added].find(t => t.installment && t.method === row.method && t.total === row.total && t.purchaseDate === row.purchaseDate && norm(t.merchant) === norm(row.merchant));
+        added.push({ ...row, ...own(full), ...own(sibling), ...takePending(existing, row), id });
         continue;
       }
       const twin = row.type === 'gasto' && existing.find(t => cardMail(t) && sameCard(t, row) && !used.has(t.id) && t.amount === row.amount && near(t.date, row.date));
@@ -305,13 +309,13 @@
 
   // La persona confirmó que a (correo o por facturar) y b son el mismo gasto: queda uno.
   function joinDuplicate(tx, a, b) {
-    const category = a.category || b.category;
+    const mine = { ...own(b), ...own(a) };
     if (a.origin === 'correo') {
       tx.splice(tx.indexOf(b), 1);
-      Object.assign(a, { joined: true }, category && { category }, b.origin === PENDING ? { pendingWith: b.id, pendingDate: b.date } : { matchedWith: [b.id] });
+      Object.assign(a, { joined: true }, mine, b.origin === PENDING ? { pendingWith: b.id, pendingDate: b.date } : { matchedWith: [b.id] });
     } else {
       tx.splice(tx.indexOf(a), 1);
-      if (category) b.category = category;
+      Object.assign(b, mine);
     }
   }
 
