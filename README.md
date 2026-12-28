@@ -1,16 +1,32 @@
 # Mis gastos
 
 Web estática: lee avisos de gastos en Gmail (solo lectura), los categoriza con reglas y cruza estados de cuenta.
-Sin servidor y sin IA. Los datos quedan en tu navegador (`localStorage`).
+Sin servidor y sin IA. En GitHub Pages los datos quedan en tu navegador (`localStorage`).
 
-## 1. Publicar en GitHub Pages
+Hay dos formas de usarla con el mismo código: dentro de Google Apps Script (privada, sincroniza sola) o como página en GitHub Pages.
+
+## Opción A: Google Apps Script
+Corre en tu cuenta de Google, solo la abres tú y no necesita Client ID. Los datos quedan en tu cuenta (propiedades del script).
+1. En https://script.google.com, con la cuenta que recibe los avisos: **Nuevo proyecto**.
+2. **Configuración del proyecto** > activa **Mostrar el archivo de manifiesto "appsscript.json" en el editor**.
+3. En el editor, reemplaza el contenido de `Código.gs` por [`apps-script/Codigo.gs`](apps-script/Codigo.gs) y el de `appsscript.json` por [`apps-script/appsscript.json`](apps-script/appsscript.json).
+4. **+** > **HTML**, nombre `Index`, y pega [`apps-script/Index.html`](apps-script/Index.html). Guarda.
+5. **Implementar** > **Nueva implementación** > **Aplicación web**: ejecutar como **Yo**, acceso **Solo yo**. Autoriza: solo pide leer Gmail y crear la revisión automática.
+6. Abre el enlace que termina en `/exec`.
+
+Para actualizar: pega los archivos nuevos y en **Implementar > Administrar implementaciones** edita la actual con **Nueva versión** (así se mantiene el enlace).
+
+Cartolas: envíalas a esa cuenta con el asunto `cartola` y el archivo adjunto. Al sincronizar, la app ofrece revisarlas; la clave del PDF se pide cada vez y no se guarda.
+
+## Opción B: GitHub Pages
+### 1. Publicar
 1. Crea un repositorio y sube el contenido de esta carpeta.
 2. Settings > Pages > Deploy from a branch > `main` / root.
 3. Anota la URL (`https://USUARIO.github.io`).
 
 GitHub Pages en plan gratuito exige repositorio público. El código no trae datos personales; no subas respaldos ni cartolas.
 
-## 2. Acceso a Gmail (una sola vez)
+### 2. Acceso a Gmail (una sola vez)
 En https://console.cloud.google.com:
 1. Crea un proyecto y habilita **Gmail API**.
 2. Pantalla de consentimiento OAuth: tipo **External**, estado **Testing**, y agrégate como *test user*.

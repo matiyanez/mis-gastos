@@ -17,3 +17,6 @@ details label{display:block;margin:8px 0}details input:not([type=file]),textarea
 :root{--w:#c77d00;--o:#c0392b}#alerts .over{border-left-color:var(--o)}
 .bar.close i{background:var(--w)}.bar.over i{background:var(--o)}.dup{border-left-color:var(--w)}.dup p{margin:4px 0}
 #updated{font-size:.85rem;opacity:.75}#updated>*{display:block}
+#cloud{position:fixed;right:12px;bottom:8px;margin:0;font-size:.85rem;opacity:.75}
+dialog{max-width:32rem;border:1px solid var(--l);border-radius:12px}dialog p{white-space:pre-line;overflow-wrap:anywhere}dialog input{display:block;margin:0 0 12px}
+[hidden]{display:none!important}

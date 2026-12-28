@@ -1,21 +1,112 @@
 (() => {
   const { parseEmail, parseStatementLines, isEmptyStatement, parseStatementRows, mergeStatement, parsePending, mergePending, addEmail, possibleDuplicates, joinDuplicate,
-    incomeFor, budgetAlerts, classify, norm, INTERNAL, UNCONFIRMED, CATEGORIES } = Core;
+    incomeFor, budgetAlerts, classify, norm, bankOf, INTERNAL, UNCONFIRMED, CATEGORIES } = Core;
   let onlyUnconfirmed = false;
   const KEY = 'gastos-v1';
   const $ = id => document.getElementById(id);
   const money = n => '$' + n.toLocaleString('es-CL');
-  const data = Object.assign({ tx: [], seen: [], settings: { clientId: '', ownNames: [], learned: {} } },
-    JSON.parse(localStorage.getItem(KEY) || '{}'));
-  data.settings = { ownNames: [], learned: {}, budgets: {}, incomes: {}, distinct: [], ...data.settings };
-  data.updated = { gmail: {}, statement: {}, ...data.updated }; // última carga correcta de cada fuente
+  const data = {};
+  function setData(d) {
+    Object.keys(data).forEach(k => delete data[k]);
+    Object.assign(data, { tx: [], seen: [] }, d);
+    data.settings = { clientId: '', ownNames: [], learned: {}, budgets: {}, incomes: {}, distinct: [], ...data.settings };
+    data.updated = { gmail: {}, statement: {}, ...data.updated }; // última carga correcta de cada fuente
+  }
   const digits = s => Number(s.replace(/\D/g, ''));
-  const save = () => localStorage.setItem(KEY, JSON.stringify(data));
+  // Dentro de Google Apps Script los datos viven en la cuenta; en la web, en este navegador.
+  const cloud = !!window.google?.script?.run;
+  const save = () => cloud ? saveCloud() : localStorage.setItem(KEY, JSON.stringify(data));
   const status = t => { $('status').textContent = t; };
   const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: cls || '' });
 
+  // Pregunta en la página: confirm() y prompt() pueden estar bloqueados dentro de Apps Script.
+  function ask(text, { yes = 'Sí', no = 'No', password = false } = {}) {
+    return new Promise(done => {
+      const box = el('dialog'), input = el('input'), ok = el('button', yes), cancel = el('button', no);
+      const end = value => { box.remove(); done(value); };
+      input.type = 'password'; input.autocomplete = 'off';
+      ok.onclick = () => end(password ? input.value : true);
+      cancel.onclick = () => end(password ? null : false);
+      input.onkeydown = e => { if (e.key === 'Enter') ok.click(); };
+      box.oncancel = e => { e.preventDefault(); end(null); };
+      box.append(el('p', text), ...(password ? [input] : []), ok, ' ', cancel);
+      document.body.append(box); box.showModal();
+    });
+  }
+
+  // ---------- Google Apps Script ----------
+  let rev = 0, dirty = false, saving = null, auto = false, files = [];
+  const call = (fn, ...args) => new Promise((ok, fail) =>
+    google.script.run.withSuccessHandler(ok).withFailureHandler(fail)[fn](...args));
+
+  function applyCloud(r) {
+    if (r.json) { setData(JSON.parse(r.json)); rev = r.rev; showSettings(); }
+    data.updated.gmail = r.gmail;
+    auto = r.auto; files = r.files;
+    renderFiles();
+    $('auto').textContent = auto ? 'Desactivar revisión automática' : 'Activar revisión automática cada hora';
+    render();
+  }
+
+  // Un guardado a la vez; los cambios hechos mientras tanto van en el siguiente. Devuelve si quedó guardado.
+  function saveCloud() {
+    dirty = true;
+    $('cloud').textContent = 'Guardando…';
+    saving ??= (async () => {
+      let saved = true;
+      try {
+        while (dirty) {
+          dirty = false;
+          const r = await call('saveData', JSON.stringify(data), rev);
+          if (r.conflict) {
+            dirty = saved = false;
+            applyCloud(r);
+            status('Había cambios más nuevos y los cargué. Repite tu último cambio.');
+          } else rev = r.rev;
+        }
+        $('cloud').textContent = '';
+      } catch (e) {
+        dirty = true; saved = false;
+        $('cloud').textContent = 'Sin guardar';
+        status('No se pudo guardar: ' + e.message);
+      } finally { saving = null; }
+      return saved;
+    })();
+    return saving;
+  }
+
+  async function syncCloud() {
+    if ((dirty || saving) && !await saveCloud()) return; // el error ya está en pantalla
+    status('Leyendo correos…');
+    const r = await call('syncNow', $('since').value);
+    applyCloud(r);
+    status(r.more ? `${r.added} movimientos nuevos. Quedan correos por leer: pulsa otra vez.` : `Listo: ${r.added} movimientos nuevos.${files.length ? ' Hay una cartola por revisar.' : ''}`);
+  }
+
+  // Cartolas que te enviaste por correo con el asunto "cartola".
+  function renderFiles() {
+    $('files').replaceChildren(...files.map(f => {
+      const box = el('div', '', 'dup'), open = el('button', 'Revisar e importar'), drop = el('button', 'Descartar');
+      const done = async () => { files = await call('fileDone', f.key); renderFiles(); };
+      open.onclick = run(async () => {
+        status('Abriendo cartola…');
+        const bytes = Uint8Array.from(atob(await call('getFile', f.key)), c => c.charCodeAt(0));
+        if (await importStatement(new File([bytes], f.name))) await done();
+      });
+      drop.onclick = run(async () => { if (await ask(`¿Descartar ${f.name}? El correo no se borra.`, { yes: 'Descartar', no: 'Cancelar' })) await done(); });
+      box.append(el('p', `Cartola recibida: ${f.name}`), el('p', `De ${f.from}, ${new Date(f.time).toLocaleDateString('es-CL')}`), open, ' ', drop);
+      return box;
+    }));
+  }
+
+  // Al volver a la app, trae lo que haya llegado mientras tanto.
+  async function refresh() {
+    if (document.hidden || dirty || saving) return;
+    const r = await call('loadData', rev);
+    if (!dirty && !saving) applyCloud(r);
+  }
+
   // ---------- Gmail ----------
-  const QUERY = '{from:info@mercadopago.cl from:noreply@uber.com from:didi@cl.didiglobal.com from:no-reply@accounts.nintendo.com from:santander.cl from:bancoestado.cl}';
 
   function getToken() {
     return new Promise((ok, fail) => {
@@ -57,7 +148,7 @@
     const seen = new Set(data.seen);
     let page = '', added = 0, read = 0;
     do {
-      const q = encodeURIComponent(`${QUERY} after:${since}`);
+      const q = encodeURIComponent(`${Core.GMAIL_QUERY} after:${since}`);
       const list = await gmail(`messages?maxResults=100&q=${q}${page ? '&pageToken=' + page : ''}`, token);
       for (const { id } of list.messages || []) {
         if (seen.has(id)) continue;
@@ -82,8 +173,8 @@
     const pdfjs = await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs');
     pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';
     const task = pdfjs.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false });
-    task.onPassword = (give, reason) => {
-      const pw = prompt(reason === 2 ? 'Clave incorrecta, intenta otra vez:' : 'El PDF tiene clave (no se guarda):');
+    task.onPassword = async (give, reason) => {
+      const pw = await ask(reason === 2 ? 'Clave incorrecta, intenta otra vez:' : 'El PDF tiene clave (no se guarda):', { yes: 'Abrir', no: 'Cancelar', password: true });
       if (pw === null) task.destroy(); else give(pw);
     };
     const pdf = await task.promise, lines = [];
@@ -101,15 +192,20 @@
     return lines;
   }
 
+  const askBank = () => ask('¿De qué banco es esta cartola?', { yes: 'Santander', no: 'BancoEstado' }).then(x => x === null ? null : x ? 'Santander' : 'BancoEstado');
+
+  // Devuelve true si la cartola quedó guardada.
   async function importStatement(file) {
-    const bank = $('bank').value;
-    let rows;
+    let rows, bank = $('bank').value;
     if (/\.pdf$/i.test(file.name)) {
       const lines = await pdfLines(file);
+      bank = bankOf(lines) || await askBank();
+      if (!bank) return status('Importación cancelada.');
       rows = parseStatementLines(lines, bank);
       if (!rows.length && isEmptyStatement(lines)) {
-        data.updated.statement[bank] = Date.now(); save(); render();
-        return status('Esa cartola no trae movimientos en el período.');
+        data.updated.statement[bank] = Date.now(); render();
+        status('Esa cartola no trae movimientos en el período.');
+        return await save() !== false;
       }
     }
     else {
@@ -120,18 +216,19 @@
     if (!rows.length) return status('No reconocí movimientos en ese archivo. Hay que ajustar el lector a su formato.');
     const total = rows.filter(r => r.type === 'gasto').reduce((s, r) => s + r.amount, 0);
     const sample = rows.slice(0, 6).map(r => `${r.date}  ${r.merchant.slice(0, 28)}  ${money(r.amount)}`).join('\n');
-    if (!confirm(`${rows.length} filas, gastos por ${money(total)}. Compara con tu estado de cuenta.\n\n${sample}\n\n¿Importar?`)) return;
+    if (!await ask(`${bank}: ${rows.length} filas, gastos por ${money(total)}. Compara con tu estado de cuenta.\n\n${sample}\n\n¿Importar?`)) return status('Importación cancelada.');
     const { added, matched } = mergeStatement(data.tx, rows);
-    data.tx.push(...added); data.updated.statement[bank] = Date.now(); save(); render();
+    data.tx.push(...added); data.updated.statement[bank] = Date.now(); render();
     status(`Importados ${added.length}; ${matched} ya estaban por correo.`);
+    return await save() !== false;
   }
 
-  function importPending() {
+  async function importPending() {
     const rows = parsePending($('pending').value, 'Santander');
     if (!rows.length) return status('No reconocí movimientos. Copia la lista completa, incluidos los días.');
     const spend = rows.filter(r => r.type === 'gasto');
     const total = spend.reduce((s, r) => s + r.amount, 0);
-    if (!confirm(`${spend.length} gastos por facturar, ${money(total)}.\nReemplaza lo que habías pegado antes para esos días. ¿Agregar?`)) return;
+    if (!await ask(`${spend.length} gastos por facturar, ${money(total)}.\nReemplaza lo que habías pegado antes para esos días. ¿Agregar?`)) return;
     const { added, matched } = mergePending(data.tx, rows);
     $('pending').value = ''; data.updated.pending = Date.now(); save(); render();
     status(`Lista al día: ${added} movimientos por facturar; ${matched} unidos con un correo o cartola.`);
@@ -174,9 +271,9 @@
       const select = el('select');
       select.append(...[...(cat === UNCONFIRMED ? [UNCONFIRMED] : []), ...CATEGORIES, INTERNAL].map(c => new Option(c, c)));
       select.value = cat;
-      select.onchange = () => {
+      select.onchange = async () => {
         const name = norm(t.merchant);
-        if (confirm(`¿Usar "${select.value}" para todo lo de "${t.merchant}"?`)) {
+        if (await ask(`¿Usar "${select.value}" para todo lo de "${t.merchant}"?`, { yes: 'Para todos', no: 'Solo este' })) {
           data.settings.learned[name] = select.value;
           data.tx.filter(x => norm(x.merchant) === name).forEach(x => delete x.category);
         } else t.category = select.value;
@@ -223,9 +320,11 @@
   // ---------- Eventos ----------
   const run = fn => async (...a) => { try { await fn(...a); } catch (e) { status('Error: ' + e.message); } };
   $('since').value = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
-  $('clientId').value = data.settings.clientId;
-  $('ownNames').value = data.settings.ownNames.join(', ');
-  $('sync').onclick = run(sync);
+  $('sync').onclick = run(cloud ? syncCloud : sync);
+  $('auto').onclick = run(async () => {
+    applyCloud(await call('setAuto', !auto, rev));
+    status(auto ? 'Revisaré tu correo cada hora, aunque la app esté cerrada.' : 'Revisión automática desactivada.');
+  });
   $('month').onchange = render;
   $('confirm').onclick = () => { onlyUnconfirmed = !onlyUnconfirmed; render(); $('list').scrollIntoView(); };
   $('income').onchange = () => {
@@ -234,7 +333,12 @@
     if (value) data.settings.incomes[month] = value; else delete data.settings.incomes[month];
     save(); render();
   };
-  $('budgets').replaceChildren(...CATEGORIES.map(cat => {
+  const showSettings = () => {
+    $('clientId').value = data.settings.clientId;
+    $('ownNames').value = data.settings.ownNames.join(', ');
+    renderBudgets();
+  };
+  const renderBudgets = () => $('budgets').replaceChildren(...CATEGORIES.map(cat => {
     const label = el('label', cat), input = el('input');
     input.inputMode = 'numeric'; input.placeholder = 'Sin límite';
     const show = () => { input.value = data.settings.budgets[cat]?.toLocaleString('es-CL') || ''; };
@@ -259,10 +363,27 @@
     a.download = 'gastos-respaldo.json'; a.click();
   };
   $('restore').onchange = run(async e => {
-    const incoming = JSON.parse(await e.target.files[0].text());
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const incoming = JSON.parse(await file.text());
     if (!Array.isArray(incoming.tx) || !incoming.settings) throw new Error('No es un respaldo de esta app.');
-    if (!confirm('Esto reemplaza los datos de este dispositivo. ¿Seguir?')) return;
-    Object.assign(data, { updated: {} }, incoming); save(); location.reload();
+    if (!await ask(cloud ? 'Esto reemplaza los datos guardados en tu cuenta. ¿Seguir?' : 'Esto reemplaza los datos de este dispositivo. ¿Seguir?')) return;
+    const { gmail } = data.updated;
+    setData(incoming);
+    if (cloud) data.updated.gmail = gmail;
+    save(); showSettings(); render(); status('Respaldo restaurado.');
   });
-  render();
+  $('clientId').parentElement.hidden = cloud;
+  $('auto').hidden = !cloud;
+  setData(cloud ? {} : JSON.parse(localStorage.getItem(KEY) || '{}'));
+  showSettings(); render();
+  if (cloud) {
+    // Hasta cargar los datos no se puede tocar nada: así no se guarda una lista vacía encima.
+    document.body.inert = true; status('Cargando…');
+    call('loadData', -1).then(r => {
+      applyCloud(r); status(''); document.body.inert = false;
+      document.addEventListener('visibilitychange', run(refresh));
+    }, e => status('No se pudieron cargar tus datos: ' + e.message + '. Recarga la página.'));
+  }
 })();

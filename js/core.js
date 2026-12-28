@@ -10,6 +10,22 @@
   const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   const localDate = ms => { const d = new Date(ms); return iso(d.getFullYear(), d.getMonth() + 1, d.getDate()); };
 
+  const GMAIL_QUERY = '{from:info@mercadopago.cl from:noreply@uber.com from:didi@cl.didiglobal.com from:no-reply@accounts.nintendo.com from:santander.cl from:bancoestado.cl}';
+
+  // Apps Script no tiene DOM: pasa el HTML de un correo a texto.
+  const ENTITIES = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", bull: '•', aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', ntilde: 'ñ', uuml: 'ü',
+    Aacute: 'Á', Eacute: 'É', Iacute: 'Í', Oacute: 'Ó', Uacute: 'Ú', Ntilde: 'Ñ', Uuml: 'Ü', iexcl: '¡', iquest: '¿', ndash: '–', mdash: '—', middot: '·', dollar: '$', ast: '*' };
+  const htmlToText = html => html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(head|style|script)\b[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<\/(?:td|th|p|div|tr|li|h[1-3])\s*>|<br\b[^>]*>/gi, ' ')
+    .replace(/<\/?[a-z!][^>]*>/gi, '')
+    .replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (all, dec, hex, name) => {
+      if (name) return ENTITIES[name] ?? all;
+      const code = dec ? Number(dec) : parseInt(hex, 16);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+    });
+
   // msg = { id, from, subject, text, time (ms) }. Devuelve un movimiento o null.
   function parseEmail(msg) {
     const from = norm(msg.from), text = flat(msg.text), subject = flat(msg.subject);
@@ -108,6 +124,12 @@
     const [y, m, d] = date.split('-').map(Number);
     const last = new Date(Date.UTC(y, m + n, 0)); // último día del mes de destino
     return iso(last.getUTCFullYear(), last.getUTCMonth() + 1, Math.min(d, last.getUTCDate()));
+  }
+
+  // Banco que nombra la cartola. Si nombra a los dos o a ninguno, null: decide la persona.
+  function bankOf(lines) {
+    const text = lines.join(' '), santander = /santander/i.test(text), estado = /banco ?estado/i.test(text);
+    return santander === estado ? null : santander ? 'Santander' : 'BancoEstado';
   }
 
   // Cartola de tarjeta reconocida, pero con los totales B, C y D en cero.
@@ -333,6 +355,6 @@
   }
 
   const api = { parseEmail, parseStatementLines, isEmptyStatement, parseStatementRows, mergeStatement, parsePending, mergePending, addEmail, possibleDuplicates, joinDuplicate,
-    incomeFor, budgetAlerts, classify, norm, INTERNAL, UNCONFIRMED, CATEGORIES };
+    incomeFor, budgetAlerts, classify, norm, bankOf, htmlToText, GMAIL_QUERY, INTERNAL, UNCONFIRMED, CATEGORIES };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

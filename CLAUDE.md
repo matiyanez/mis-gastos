@@ -10,9 +10,12 @@ Web estática (sin build ni servidor) que lee avisos de gastos en Gmail y cruza 
 ## Estructura
 - `js/core.js`: lectores de correo y cartola, cruce y categorías (lógica pura)
 - `js/app.js`: Gmail (OAuth en el navegador), importación e interfaz
-- `tests/`: `node --test`
+- `apps-script/servidor.js`: servidor de la versión en Google Apps Script (Gmail, guardado y revisión cada hora)
+- `apps-script/Codigo.gs` e `Index.html`: generados con `node tools/build-apps-script.js`; no editar a mano y regenerar tras cada cambio
+- `tests/`: `node --test`; `google-ficticio.js` imita los servicios de Google
 
 ## Pendiente
+- Probar la versión de Apps Script en una cuenta real (solo se probó con Google simulado).
 - Probar la sincronización real con un Client ID propio.
 - Cartola PDF de BancoEstado: probada con cartolas nacionales reales. Cartola nacional de Santander: probada con una real, incluidas cuotas. Falta la cartola internacional (dólares) de ambos.
 - Avisos de compra o transferencia enviada de ambos bancos: sin muestras reales (quedan "por revisar").
