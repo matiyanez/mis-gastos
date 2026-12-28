@@ -134,6 +134,7 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
         <button id="export" class="row link">Descargar respaldo</button>
         <label class="row link file">Restaurar respaldo<input type="file" id="restore" accept=".json"></label>
       </div>
+      <button id="undo" class="card row link" hidden></button>
       <p class="note">El respaldo contiene tus gastos: guárdalo en un lugar privado.</p>
     </section>
   </main>
@@ -560,6 +561,30 @@ window.Icons = {
   // Dentro de Google Apps Script los datos viven en la cuenta; en la web, en este navegador.
   const cloud = !!window.google?.script?.run;
   const save = () => cloud ? saveCloud() : localStorage.setItem(KEY, JSON.stringify(data));
+  // Guarda lo necesario para deshacer la última carga: solo lo que cambió, no una copia completa.
+  function undoable(label, change) {
+    const list = () => new Map(data.tx.map(t => [t.id, JSON.stringify(t)]));
+    const old = list(), settings = structuredClone(data.settings), updated = structuredClone(data.updated);
+    const result = change(), now = list();
+    data.undo = { label, time: Date.now(), settings: label.startsWith('Respaldo') ? settings : null, updated,
+      added: [...now.keys()].filter(id => !old.has(id)),
+      before: [...old].filter(([id, json]) => now.get(id) !== json).map(([, json]) => JSON.parse(json)) };
+    return result;
+  }
+
+  async function undo() {
+    const u = data.undo;
+    if (!u || !await ask(`¿Deshacer esta carga?\n${u.label}, ${when(u.time)}`, { yes: 'Deshacer', no: 'Cancelar' })) return;
+    const drop = new Set([...u.added, ...u.before.map(t => t.id)]);
+    data.tx = [...data.tx.filter(t => !drop.has(t.id)), ...u.before];
+    if (u.settings) data.settings = u.settings;
+    data.updated = { ...u.updated, gmail: data.updated.gmail };
+    delete data.undo;
+    showSettings(); render();
+    if (await save() !== false) status('Carga deshecha.');
+  }
+
+  const when = ms => new Date(ms).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   let hide;
   const status = t => {
     $('status').textContent = t;
@@ -786,8 +811,12 @@ window.Icons = {
     const total = rows.filter(r => r.type === 'gasto').reduce((s, r) => s + r.amount, 0);
     const sample = rows.slice(0, 6).map(r => `${r.date}  ${r.merchant.slice(0, 28)}  ${money(r.amount)}`).join('\n');
     if (!await ask(`${bank}: ${rows.length} filas, gastos por ${money(total)}. Compara con tu estado de cuenta.\n\n${sample}\n\n¿Importar?`)) return status('Importación cancelada.');
-    const { added, matched } = mergeStatement(data.tx, rows);
-    data.tx.push(...added); data.updated.statement[bank] = Date.now(); render();
+    const { added, matched } = undoable(`Cartola ${bank}`, () => {
+      const r = mergeStatement(data.tx, rows);
+      data.tx.push(...r.added);
+      return r;
+    });
+    data.updated.statement[bank] = Date.now(); render();
     status(`Importados ${added.length}; ${matched} ya estaban por correo.`);
     return await save() !== false;
   }
@@ -798,7 +827,7 @@ window.Icons = {
     const spend = rows.filter(r => r.type === 'gasto');
     const total = spend.reduce((s, r) => s + r.amount, 0);
     if (!await ask(`${spend.length} gastos por facturar, ${money(total)}.\nReemplaza lo que habías pegado antes para esos días. ¿Agregar?`)) return;
-    const { added, matched } = mergePending(data.tx, rows);
+    const { added, matched } = undoable('Por facturar Santander', () => mergePending(data.tx, rows));
     $('pending').value = ''; data.updated.pending = Date.now(); save(); render();
     status(`Lista al día: ${added} movimientos por facturar; ${matched} unidos con un correo o cartola.`);
   }
@@ -839,6 +868,8 @@ window.Icons = {
     renderSaving(month, total);
     renderDuplicates();
     renderUpdated();
+    $('undo').hidden = !data.undo;
+    if (data.undo) $('undo').replaceChildren(el('span', 'Deshacer última carga'), el('small', `${data.undo.label}, ${when(data.undo.time)}`));
     const sums = {};
     spend.forEach(x => { sums[x.cat] = (sums[x.cat] || 0) + x.t.amount; });
     const max = Math.max(1, ...Object.values(sums));
@@ -934,7 +965,6 @@ window.Icons = {
   }
 
   function renderUpdated() {
-    const when = ms => new Date(ms).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     const { gmail: mails, statement, pending } = data.updated;
     const lines = Object.entries(mails).map(([mail, ms]) => [mail, when(ms)]);
     if (!lines.length) lines.push(['Gmail', 'Sin sincronizar']);
@@ -1007,9 +1037,10 @@ window.Icons = {
     data.settings.ownNames = $('ownNames').value.split(',').map(s => s.trim()).filter(Boolean);
     save(); render(); status('Ajustes guardados.');
   };
+  $('undo').onclick = run(undo);
   $('export').onclick = () => {
     const a = el('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...data, undo: undefined })], { type: 'application/json' }));
     a.download = 'gastos-respaldo.json'; a.click();
   };
   $('restore').onchange = run(async e => {
@@ -1020,9 +1051,10 @@ window.Icons = {
     if (!Array.isArray(incoming.tx) || !incoming.settings) throw new Error('No es un respaldo de esta app.');
     if (!await ask(cloud ? 'Esto reemplaza los datos guardados en tu cuenta. ¿Seguir?' : 'Esto reemplaza los datos de este dispositivo. ¿Seguir?')) return;
     const { gmail } = data.updated;
-    setData(incoming);
+    delete incoming.undo;
+    undoable('Respaldo restaurado', () => setData(incoming));
     if (cloud) data.updated.gmail = gmail;
-    save(); showSettings(); render(); status('Respaldo restaurado.');
+    save(); showSettings(); render(); status('Respaldo restaurado. Puedes deshacerlo en Ajustes.');
   });
   $('clientId').parentElement.hidden = cloud;
   $('autoRow').hidden = !cloud;
