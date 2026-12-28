@@ -90,6 +90,17 @@ function sendWeekly() {
   return to;
 }
 
+// Al restaurar un respaldo se vuelven a leer los correos desde su fecha: los que ya están no se repiten.
+function reread(time) {
+  return locked_(() => {
+    const mail = mail_(), from = Math.min(Number(time) || 0, Date.now());
+    mail.seen = [];
+    mail.last = from ? { [Object.keys(mail.last)[0] || 'respaldo']: from } : {};
+    write_('mail', mail);
+    return true;
+  });
+}
+
 // ---------- Gmail ----------
 function syncHourly() {
   const last = Object.values(mail_().last);
@@ -131,9 +142,9 @@ function readMail_(after) {
       if (added) write_('data', data);
     }
     const mail = mail_();
-    mail.files.push(...files.filter(f => !mail.seen.includes(f.key.split(':')[0])));
+    mail.files.push(...files.filter(f => !mail.seen.includes(f.key.split(':')[0]) && !mail.files.some(x => x.key === f.key)));
     mail.seen = [...new Set([...mail.seen, ...done])].slice(-2000);
-    if (!more) mail.last[email] = Date.now();
+    if (!more) mail.last = { [email]: Date.now() };
     write_('mail', mail);
     return { added, more };
   });

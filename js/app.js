@@ -785,7 +785,7 @@
     $('meter').firstChild.style.width = Math.min(100, total / income.amount * 100) + '%';
     const left = income.amount - total;
     $('saving').textContent = (left >= 0 ? `Te quedan ${money(left)} (${Math.round(left / income.amount * 100)}% de tus ingresos)` : `Gastaste ${money(-left)} más de lo que ingresó`) +
-      (income.estimated ? '. Ingreso estimado con el último mes anotado.' : '');
+      (income.estimated ? '. Ingreso estimado: el menor de tus últimos 3 meses anotados.' : '');
   }
 
   function renderUpdated() {
@@ -893,11 +893,14 @@
     const incoming = JSON.parse(await file.text());
     if (!Array.isArray(incoming.tx) || !incoming.settings) throw new Error('No es un respaldo de esta app.');
     if (!await ask(cloud ? 'Esto reemplaza los datos guardados en tu cuenta. ¿Seguir?' : 'Esto reemplaza los datos de este dispositivo. ¿Seguir?')) return;
-    const { gmail } = data.updated;
+    const { gmail } = data.updated, read = Math.max(0, ...Object.values(incoming.updated?.gmail || {}));
     delete incoming.undo;
     undoable('Respaldo restaurado', () => setData(incoming));
     if (cloud) data.updated.gmail = gmail;
-    save(); showSettings(); render(); status('Respaldo restaurado. Puedes deshacerlo en Ajustes.');
+    showSettings(); render();
+    if (await save() === false) return;
+    if (cloud) await call('reread', read);
+    status('Respaldo restaurado. Puedes deshacerlo en Ajustes.');
   });
   $('clientId').parentElement.hidden = cloud;
   $('autoRow').hidden = $('weeklyBox').hidden = !cloud;

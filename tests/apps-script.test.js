@@ -88,3 +88,16 @@ test('resumen semanal: se activa, se envía solo a la propia cuenta y no toca la
   assert.equal(g.run.setWeekly(false, 0).weekly, false);
   assert.equal(g.triggers().length, 1);
 });
+
+test('restaurar un respaldo vuelve a leer los correos que le faltan, sin repetir', () => {
+  const g = fake([transfer('a', '50.000'), transfer('b', '7.500')]);
+  const r = g.run.syncNow(SINCE), viejo = JSON.parse(r.json);
+  viejo.tx.pop();
+  g.run.saveData(JSON.stringify(viejo), r.rev);
+  assert.equal(g.run.syncNow(SINCE).added, 0);
+  g.run.reread(Date.now() - 2 * 864e5);
+  g.run.syncHourly();
+  assert.equal(JSON.parse(g.run.loadData(-1).json).tx.length, 2);
+  assert.equal(g.run.syncNow(SINCE).added, 0);
+  assert.deepEqual(Object.keys(g.run.loadData(-1).gmail), ['prueba@example.com']);
+});

@@ -50,7 +50,9 @@
       if (!(m = text.match(/Total\s*\$\s?([\d.,]+)/i))) return null;
       const trip = text.match(/(\d{2})-(\d{2})-(\d{4})\s+(\d{1,2}:\d{2})/);
       const card = text.match(/••••\s?(\d{4})/);
-      return { ...base,
+      // Un viaje puede cobrarse en varios cargos (tarifa, prioridad, espera); el recibo los detalla y suman el total.
+      const charges = [...text.matchAll(/••••\s?\d{4}[^$]{0,60}\$\s?([\d.,]+)/g)].map(x => amount(x[1]));
+      return { ...base, ...(charges.length > 1 && charges.reduce((a, b) => a + b, 0) === amount(m[1]) && { charges }),
         id: trip ? `uber:${trip[3]}${trip[2]}${trip[1]}${trip[4].padStart(5, '0')}` : base.id,
         date: trip ? iso(trip[3], trip[2], trip[1]) : base.date,
         amount: amount(m[1]), merchant: /uber eats/i.test(subject) ? 'Uber Eats' : 'Uber', method: card ? 'Tarjeta ' + card[1] : 'Uber', card: card?.[1],
@@ -204,7 +206,7 @@
   function mergePending(tx, rows) {
     if (!rows.length) return { added: 0, matched: 0 };
     const bank = rows[0].method, from = rows.map(r => r.date).sort()[0];
-    const kept = {}, seen = {}, used = new Set();
+    const kept = {}, seen = {}, used = new Set(), left = new Map(tx.filter(t => t.charges).map(t => [t, [...t.charges]]));
     let added = 0, matched = 0;
     for (let i = tx.length - 1; i >= 0; i--) {
       if (tx[i].origin === PENDING && tx[i].method === bank && tx[i].date >= from) {
@@ -220,8 +222,15 @@
       const billed = tx.find(t => !used.has(t.id) && t.date === row.date && t.amount === row.amount &&
         (t.matchedWith || (t.origin === 'estado de cuenta' && t.method === bank && initials(t.merchant) === initials(row.merchant))));
       if (billed) { used.add(billed.id); matched++; continue; }
+      const part = tx.flatMap(t => t.origin === 'correo' && t.matchedWith?.length > 1 ? t.matchedWith : []).find(x => !used.has(x) && x.startsWith(`st:${bank}:${row.date}:${row.amount}:`));
+      if (part) { used.add(part); matched++; continue; } // cargo de un viaje cobrado en partes, ya facturado
       const twin = row.type === 'gasto' && closest(tx.filter(t => cardMail(t) && sameCard(t, row) && !t.pendingWith && t.amount === row.amount && near(t.date, row.date)), row);
       if (twin) { twin.pendingWith = id; twin.pendingDate = row.date; matched++; continue; }
+      const trip = [...left.keys()].find(t => isCharge(t, row, left.get(t)));
+      if (trip) {
+        left.get(trip).splice(left.get(trip).indexOf(row.amount), 1);
+        Object.assign(trip, { pendingWith: id, pendingDate: row.date }); matched++; continue;
+      }
       tx.push({ ...row, id, ...kept[id] });
       added++;
     }
@@ -240,6 +249,27 @@
 
   const cardMail = t => t.origin === 'correo' && t.type !== 'interno' && !t.matchedWith && (t.method !== 'Mercado Pago' || t.joined);
 
+  // Cargo de un viaje cobrado en partes que todavía no llega en una cartola.
+  const isCharge = (t, row, left = t.charges) => t.origin === 'correo' && left?.includes(row.amount) && row.type === 'gasto' && !row.installment &&
+    sameCard(t, row) && near(t.date, row.date) && norm(row.merchant).includes(norm(t.merchant).split(' ')[0]);
+  function takeCharge(t, row, id) {
+    t.charges.splice(t.charges.indexOf(row.amount), 1);
+    t.matchedWith = [...(t.matchedWith || []), id];
+    if (!t.charges.length) delete t.charges;
+    delete t.pendingWith; delete t.pendingDate;
+  }
+  // El correo llegó después que sus cargos: los reemplaza para no contarlos dos veces.
+  function absorbCharges(tx, t) {
+    if (!t.charges || t.type !== 'gasto') return;
+    for (const amount of [...t.charges]) {
+      const row = tx.find(x => x !== t && x.amount === amount && [PENDING, 'estado de cuenta'].includes(x.origin) && isCharge(t, x));
+      if (!row) continue;
+      tx.splice(tx.indexOf(row), 1);
+      Object.assign(t, { ...own(row), ...own(t) });
+      if (row.origin === PENDING) Object.assign(t, { pendingWith: row.id, pendingDate: row.date }); else takeCharge(t, row, row.id);
+    }
+  }
+
   // Agrega un correo a tx. Si la cartola ya trajo ese gasto, lo une en vez de contarlo dos veces.
   function addEmail(tx, t) {
     const i = tx.findIndex(x => x.id === t.id);
@@ -247,6 +277,7 @@
       if ((t.rank || 0) <= (tx[i].rank || 0)) return false;
       const { matchedWith, pendingWith, pendingDate, type } = tx[i];
       tx[i] = { ...t, type, ...ownSplit(tx[i]), ...(matchedWith && { matchedWith }), ...(pendingWith && { pendingWith, pendingDate }) };
+      if (matchedWith) delete tx[i].charges; else absorbCharges(tx, tx[i]);
       return true;
     }
     if (cardMail(t)) {
@@ -265,7 +296,9 @@
         }
       }
     }
+    if (t.matchedWith) delete t.charges;
     tx.push(t);
+    absorbCharges(tx, t);
     return true;
   }
 
@@ -287,7 +320,9 @@
         continue;
       }
       const twin = row.type === 'gasto' && existing.find(t => cardMail(t) && sameCard(t, row) && !used.has(t.id) && t.amount === row.amount && near(t.date, row.date));
-      if (twin) { used.add(twin.id); twin.matchedWith = [id]; delete twin.split; delete twin.pendingWith; delete twin.pendingDate; matched++; }
+      if (twin) { used.add(twin.id); twin.matchedWith = [id]; delete twin.split; delete twin.pendingWith; delete twin.pendingDate; delete twin.charges; matched++; continue; }
+      const trip = existing.find(t => isCharge(t, row));
+      if (trip) { takePending(existing, row); takeCharge(trip, row, id); matched++; }
       else added.push({ ...row, ...takePending(existing, row), id });
     }
     return { added, matched };
@@ -322,10 +357,11 @@
     }
   }
 
-  // Ingreso del mes: el anotado, o el último anterior como estimación.
+  // Ingreso del mes: el anotado, o el menor de los últimos 3 anotados, para no suponer que un bono se repite.
   function incomeFor(incomes, month) {
-    const last = Object.keys(incomes || {}).filter(m => m <= month).sort().pop();
-    return last ? { amount: incomes[last], estimated: last !== month } : null;
+    if (incomes?.[month]) return { amount: incomes[month], estimated: false };
+    const last = Object.keys(incomes || {}).filter(m => m < month).sort().slice(-3).map(m => incomes[m]);
+    return last.length ? { amount: Math.min(...last), estimated: true } : null;
   }
 
   // Movimientos como cuentan en cada mes: reparte las compras marcadas en cuotas y agrega las cuotas
@@ -589,6 +625,17 @@ function sendWeekly() {
   return to;
 }
 
+// Al restaurar un respaldo se vuelven a leer los correos desde su fecha: los que ya están no se repiten.
+function reread(time) {
+  return locked_(() => {
+    const mail = mail_(), from = Math.min(Number(time) || 0, Date.now());
+    mail.seen = [];
+    mail.last = from ? { [Object.keys(mail.last)[0] || 'respaldo']: from } : {};
+    write_('mail', mail);
+    return true;
+  });
+}
+
 // ---------- Gmail ----------
 function syncHourly() {
   const last = Object.values(mail_().last);
@@ -630,9 +677,9 @@ function readMail_(after) {
       if (added) write_('data', data);
     }
     const mail = mail_();
-    mail.files.push(...files.filter(f => !mail.seen.includes(f.key.split(':')[0])));
+    mail.files.push(...files.filter(f => !mail.seen.includes(f.key.split(':')[0]) && !mail.files.some(x => x.key === f.key)));
     mail.seen = [...new Set([...mail.seen, ...done])].slice(-2000);
-    if (!more) mail.last[email] = Date.now();
+    if (!more) mail.last = { [email]: Date.now() };
     write_('mail', mail);
     return { added, more };
   });

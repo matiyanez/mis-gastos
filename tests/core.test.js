@@ -212,6 +212,7 @@ test('una transferencia a persona usa la categoría aprendida', () => {
 });
 test('ingresos y límites', () => {
   assert.deepStrictEqual(C.incomeFor({ '2026-11': 100, '2027-01': 300 }, '2026-12'), { amount: 100, estimated: true });
+  assert.strictEqual(C.incomeFor({ '2026-10': 100, '2026-11': 120, '2026-12': 300 }, '2027-01').amount, 100); // un bono no se repite
   assert.strictEqual(C.incomeFor({ '2026-11': 100 }, '2026-10'), null);
   assert.deepStrictEqual(C.budgetAlerts({ Salud: 80, Viajes: 150, Compras: 10 }, { Salud: 100, Viajes: 100, Compras: 100 }).map(a => [a.cat, a.over]), [['Viajes', true], ['Salud', false]]);
 });
@@ -344,4 +345,33 @@ test('resumen semanal: semana, límite, avisos y pagos que vienen aunque cambie 
   assert.match(text, /Comida y bebida: te pasaste por \$200\.000/);
   assert.match(text, /- 03-01 Casa: \$300\.000/);
   assert.match(text, /2 gastos del mes por confirmar/);
+});
+
+test('Uber: un viaje cobrado en varios cargos cuenta una sola vez, en cualquier orden', () => {
+  const resumen = () => mail('noreply@uber.com', 'Tu viaje', '10-12-2026 5:18 Total | $3.800 |');
+  const recibo = () => mail('noreply@uber.com', 'Tu viaje', '10-12-2026 5:18 Total | $3.800 | Pagos | Visa ••••1234 (mi tarjeta) | $500 | 10-12-2026 5:39 | Visa ••••1234 (mi tarjeta) | $3.300 |');
+  assert.deepStrictEqual(recibo().charges, [500, 3300]);
+  assert.strictEqual(mail('noreply@uber.com', 'Tu viaje', '10-12-2026 5:18 Total $3.800 Visa ••••1234 $3.800').charges, undefined);
+  const cartola = () => C.parseStatementLines(['XXXX XXXX XXXX 1234 VISA', 'SANTIAGO 10/12/26 PAYU *UBER TRIP $500', 'SANTIAGO 10/12/26 PAYU *UBER TRIP $3.300', 'SANTIAGO 10/12/26 TIENDA $500'], 'Santander');
+  const lista = () => cartola().map(r => ({ ...r, origin: 'por facturar' }));
+  const pasos = {
+    resumen: tx => C.addEmail(tx, resumen()), recibo: tx => C.addEmail(tx, recibo()),
+    cartola: tx => tx.push(...C.mergeStatement(tx, cartola()).added), lista: tx => C.mergePending(tx, lista()),
+  };
+  const ordenes = xs => xs.length < 2 ? [xs] : xs.flatMap((x, i) => ordenes(xs.filter((_, j) => j !== i)).map(r => [x, ...r]));
+  for (const orden of [...ordenes(['resumen', 'recibo', 'cartola', 'lista']), ...ordenes(['recibo', 'cartola']), ...ordenes(['recibo', 'lista'])]) {
+    const tx = [];
+    for (const vuelta of [1, 2]) {
+      for (const paso of orden) pasos[paso](tx);
+      assert.strictEqual(tx.reduce((s, t) => s + t.amount, 0), 4300, orden.join(' > ') + ' vuelta ' + vuelta);
+      assert.strictEqual(tx.length, 2, orden.join(' > ') + ' vuelta ' + vuelta);
+    }
+  }
+});
+
+test('Uber: un cobro suelto, como el de una cancelación, sigue contando', () => {
+  const tx = [];
+  C.addEmail(tx, mail('noreply@uber.com', 'Tu viaje', '10-12-2026 5:18 Total $3.800 Visa ••••1234 $500 Visa ••••1234 $3.300'));
+  tx.push(...C.mergeStatement(tx, C.parseStatementLines(['SANTIAGO 10/12/26 PAYU *UBER TRIP $500', 'SANTIAGO 10/12/26 PAYU *UBER TRIP $3.300', 'SANTIAGO 11/12/26 PAYU *UBER TRIP $1.500'], 'Santander')).added);
+  assert.deepStrictEqual(tx.map(t => t.amount), [3800, 1500]);
 });
