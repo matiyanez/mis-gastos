@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mis gastos</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header><h1>Mis gastos</h1><select id="month" aria-label="Mes"></select></header>
+  <p id="total">$0</p>
+  <label class="income">Ingresos del mes <input id="income" inputmode="numeric"></label>
+  <p id="saving"></p>
+  <ul id="alerts" role="status"></ul>
+  <button id="confirm" hidden></button>
+  <section class="actions">
+    <button id="sync">Sincronizar Gmail</button>
+    <label>desde <input type="date" id="since"></label>
+  </section>
+  <section class="actions">
+    <select id="bank" aria-label="Banco"><option>BancoEstado</option><option>Santander</option></select>
+    <label class="file">Cargar estado de cuenta<input type="file" id="file" accept=".pdf,.xlsx,.xls,.csv"></label>
+  </section>
+  <details>
+    <summary>Agregar compras por facturar (Santander)</summary>
+    <label>En el banco abre tu tarjeta &gt; Por facturar, copia la lista y pégala aquí<textarea id="pending" rows="6"></textarea></label>
+    <button id="addPending">Agregar</button>
+  </details>
+  <p id="updated"></p>
+  <p id="status" role="status"></p>
+  <section id="dups"></section>
+  <section id="bars"></section>
+  <ul id="list"></ul>
+  <details>
+    <summary>Límites mensuales por categoría</summary>
+    <div id="budgets"></div>
+  </details>
+  <details>
+    <summary>Ajustes y respaldo</summary>
+    <label>Client ID de Google<input id="clientId" autocomplete="off"></label>
+    <label>Tus nombres en transferencias propias (separados por coma)<input id="ownNames"></label>
+    <button id="saveSettings">Guardar</button>
+    <button id="export">Descargar respaldo</button>
+    <label class="file">Restaurar respaldo<input type="file" id="restore" accept=".json"></label>
+  </details>
+  <script src="https://accounts.google.com/gsi/client" async></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
