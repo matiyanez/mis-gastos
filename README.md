@@ -60,6 +60,7 @@ Los filtros solo reenvían lo que llega desde ese momento. No reenvíes a mano: 
 - **Duplicados**: lo claro se une solo (mismo monto, ±3 días). Lo dudoso aparece en "Posibles duplicados" y decides tú.
 - Compras por facturar (Santander): copia la lista desde el banco y pégala en la app. Cada vez reemplaza la anterior, y al cargar la cartola se cruzan por monto y fecha (±3 días). Si el monto final cambió, el movimiento queda marcado `por facturar`: revísalo.
 - Compras en cuotas: cada cuota cuenta en su mes, no el total de la compra. Las cuotas que aún no trae una cartola se estiman, y cuentan desde su día.
+- Próximos meses: suma gastos fijos, cuotas y un aproximado de básicos (hogar y servicios, supermercado y transporte), que es el promedio de los últimos 3 meses completos. No estima comidas ni compras.
 - Gastos fijos: se dan por pagados con los movimientos del mismo comercio o persona en ese mes.
 - La cartola en dólares (internacional) no está probada.
 - `localStorage` está compartido entre todas las páginas de `USUARIO.github.io`: no publiques ahí código de terceros.

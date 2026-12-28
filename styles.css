@@ -1,5 +1,5 @@
-:root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--ink:#000;--soft:#5f5f66;--line:#3c3c4326;--fill:#7878801f;--tint:#0066cc;--on:#fff;--warn:#a85a00;--bad:#d70015;--good:#248a3d;--bar:#f9f9f9d9}
-@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#fff;--soft:#a1a1a8;--line:#54545899;--fill:#7878803d;--tint:#409cff;--on:#00172e;--warn:#ffb340;--bad:#ff6961;--good:#30d158;--bar:#161618d9}}
+:root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--ink:#000;--soft:#5f5f66;--line:#3c3c4326;--fill:#7878801f;--tint:#0066cc;--on:#fff;--warn:#a85a00;--bad:#d70015;--good:#248a3d;--bar:#f9f9f9d9;--s1:#6a4ce2;--s2:#f47230;--s3:#00b894}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#fff;--soft:#a1a1a8;--line:#54545899;--fill:#7878803d;--tint:#409cff;--on:#00172e;--warn:#ffb340;--bad:#ff6961;--good:#30d158;--bar:#161618d9;--s1:#9887ef;--s2:#e76624;--s3:#00a888}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 header,main{max-width:680px;margin:0 auto;padding:0 16px}main{padding-bottom:calc(130px + env(safe-area-inset-bottom))}
@@ -57,10 +57,13 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
 #donut svg{width:100%;height:100%;stroke:none}#donut .ring p{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
 #donut ul{flex:1;min-width:0}#donut li button{display:flex;align-items:center;gap:8px;width:100%;padding:5px 0;font-size:15px;text-align:left}#donut li button:disabled{cursor:default}
 #donut li span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#donut li b{font-weight:600;font-variant-numeric:tabular-nums}.dot{flex:none;width:10px;height:10px;border-radius:3px}
-.columns{display:flex;align-items:flex-end;gap:8px;padding:16px 16px 10px}.columns button{flex:1;max-width:90px;margin:0 auto;padding:0;border-radius:6px;font-size:13px;color:var(--soft);text-align:center}
+.columns{display:flex;align-items:flex-end;gap:6px;padding:16px 16px 10px}.columns button{flex:1;min-width:0;max-width:90px;margin:0 auto;padding:0;border-radius:6px;font-size:13px;color:var(--soft);text-align:center}
 .columns .plot{height:130px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
-.columns i{display:block;width:70%;max-width:44px;min-height:2px;border-radius:4px 4px 0 0;background:var(--tint);opacity:.4}.columns .partial i{background:repeating-linear-gradient(45deg,var(--tint) 0 3px,transparent 3px 6px)}
+.columns .plot>span:first-child{white-space:nowrap;font-size:12px}.columns i{display:block;flex:none;width:70%;max-width:44px;min-height:2px;border-radius:4px 4px 0 0;background:var(--tint);opacity:.4}.columns .partial i{background:repeating-linear-gradient(45deg,var(--tint) 0 3px,transparent 3px 6px)}
 .columns [aria-pressed=true]{color:var(--ink);font-weight:600}.columns [aria-pressed=true] i{opacity:1}.columns small{display:block;padding-top:6px;color:inherit}
+.columns .pile{flex:none;width:70%;max-width:44px;display:flex;flex-direction:column;gap:2px}.columns .pile i{width:100%;max-width:none;opacity:1;border-radius:0}.columns .pile i:first-child{border-radius:4px 4px 0 0}
+.columns .pile .fixed,.dot.fixed{background:var(--s1)}.columns .pile .quota,.dot.quota{background:var(--s2)}.columns .pile .basic,.dot.basic{background:var(--s3)}
+.card>.legend{border-top:0}.legend{display:flex;flex-wrap:wrap;gap:4px 16px;padding:0 16px 14px;font-size:13px;color:var(--soft)}.legend li{display:flex;align-items:center;gap:6px}
 .item .wrap{white-space:normal}.late{color:var(--bad)!important}.danger{color:var(--bad)!important;justify-content:center;font-weight:500}
 @media (max-width:599px){#period{width:100%}#add{margin-left:auto}}
 @media (min-width:600px){.sheet{margin:auto;border-radius:18px}.grid{grid-template-columns:repeat(3,1fr)}}

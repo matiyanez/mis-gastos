@@ -365,6 +365,23 @@
     return { end: Math.round(total + pending + (total - steady) / day * (days - day)), daysLeft: days - day + 1 };
   }
 
+  // Lo que viene en los próximos n meses: gastos fijos, cuotas y un aproximado de gastos básicos,
+  // que es el promedio de los últimos 3 meses completos (sin contar lo que ya es fijo o cuota).
+  const BASICS = ['Hogar y servicios', 'Supermercado', 'Transporte'];
+  function outlook(rows, fixed, date, n) {
+    const month = k => addMonths(date.slice(0, 7) + '-01', k).slice(0, 7), sum = xs => Math.round(xs.reduce((s, x) => s + x.t.amount, 0));
+    const own = rows.filter(x => x.cat !== INTERNAL && !(fixed || []).some(f => f.key === norm(x.t.merchant)));
+    const first = rows.filter(x => !x.t.projected).map(x => x.t.date).sort()[0] || date;
+    const base = [3, 2, 1].map(k => month(-k)).filter(m => m > first.slice(0, 7) || (m === first.slice(0, 7) && Number(first.slice(8)) <= 3));
+    const daily = own.filter(x => BASICS.includes(x.cat) && !x.t.installment && base.includes(x.t.date.slice(0, 7)));
+    const basic = base.length ? Math.max(0, Math.round(sum(daily) / base.length)) : 0;
+    const steady = (fixed || []).reduce((s, f) => s + f.amount, 0);
+    return { base, months: Array.from({ length: n }, (_, i) => {
+      const m = month(i + 1), items = own.filter(x => x.t.projected && x.t.date.startsWith(m)), quotas = sum(items);
+      return { month: m, fixed: steady, quotas, basic, total: steady + quotas + basic, items };
+    }) };
+  }
+
   // Diferencia por categoría entre dos meses, de mayor a menor cambio.
   function compareSums(now, before) {
     return [...new Set([...Object.keys(now), ...Object.keys(before)])].map(cat => ({ cat, diff: (now[cat] || 0) - (before[cat] || 0) }))
@@ -406,6 +423,6 @@
   }
 
   const api = { parseEmail, parseStatementLines, isEmptyStatement, parseStatementRows, mergeStatement, parsePending, mergePending, addEmail, possibleDuplicates, joinDuplicate,
-    incomeFor, expand, fixedStatus, forecast, compareSums, addMonths, budgetAlerts, classify, norm, bankOf, htmlToText, GMAIL_QUERY, INTERNAL, UNCONFIRMED, CATEGORIES };
+    incomeFor, expand, fixedStatus, forecast, outlook, BASICS, compareSums, addMonths, budgetAlerts, classify, norm, bankOf, htmlToText, GMAIL_QUERY, INTERNAL, UNCONFIRMED, CATEGORIES };
   if (typeof module !== 'undefined') module.exports = api; else root.Core = api;
 })(this);

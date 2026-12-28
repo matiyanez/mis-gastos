@@ -298,3 +298,17 @@ test('una devolución resta de su gasto fijo y no se cruza con compras', () => {
   assert.deepEqual(C.possibleDuplicates([paid, back]), []);
   assert.equal(C.classify(back, { learned: { seguro: 'Salud' } }), 'Salud');
 });
+
+test('próximos meses: fijos, cuotas y promedio de básicos sin contar nada dos veces', () => {
+  const settings = { learned: { dueno: 'Arriendo', luz: 'Hogar y servicios' } }, g = (date, amount, merchant, more) => ({ id: date + merchant, origin: 'correo', type: 'gasto', method: 'X', date, amount, merchant, ...more });
+  const tx = [g('2026-09-10', 5000, 'Luz'), g('2026-10-10', 30000, 'Luz'), g('2026-11-10', 60000, 'Luz'), g('2026-12-10', 999, 'Luz'),
+    g('2026-11-05', 300000, 'Dueno'), g('2026-11-06', 80000, 'Restaurant'), g('2026-12-01', 90000, 'Tienda', { split: 3 })];
+  const rows = C.expand(tx).map(t => ({ t, cat: C.classify(t, settings) })), fixed = [{ key: 'dueno', amount: 300000, day: 5 }];
+  const { base, months } = C.outlook(rows, fixed, '2026-12-28', 3);
+  assert.deepEqual(base, ['2026-10', '2026-11']); // septiembre empieza a medias
+  assert.deepEqual(months.map(({ items, ...m }) => m), [
+    { month: '2027-01', fixed: 300000, quotas: 30000, basic: 45000, total: 375000 },
+    { month: '2027-02', fixed: 300000, quotas: 30000, basic: 45000, total: 375000 },
+    { month: '2027-03', fixed: 300000, quotas: 0, basic: 45000, total: 345000 }]);
+  assert.equal(C.outlook([], [], '2026-12-28', 1).months[0].total, 0);
+});

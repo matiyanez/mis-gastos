@@ -1,6 +1,6 @@
 (() => {
   const { parseEmail, parseStatementLines, isEmptyStatement, parseStatementRows, mergeStatement, parsePending, mergePending, addEmail, possibleDuplicates, joinDuplicate,
-    incomeFor, expand, fixedStatus, forecast, compareSums, addMonths, budgetAlerts, classify, norm, bankOf, INTERNAL, UNCONFIRMED, CATEGORIES } = Core;
+    incomeFor, expand, fixedStatus, forecast, outlook, BASICS, compareSums, addMonths, budgetAlerts, classify, norm, bankOf, INTERNAL, UNCONFIRMED, CATEGORIES } = Core;
   let onlyCat = null; // categoría elegida en Resumen para ver sus movimientos
   const KEY = 'gastos-v1';
   const $ = id => document.getElementById(id);
@@ -330,7 +330,8 @@
       pending: fixed.reduce((s, f) => s + f.left, 0) + soon.filter(x => x.t.date.startsWith(month)).reduce((s, x) => s + x.t.amount, 0),
       steady: spend.filter(x => x.t.installment || x.t.type === 'devolucion' || fixed.some(f => f.key === norm(x.t.merchant))).reduce((s, x) => s + x.t.amount, 0) });
     renderFixed(live, fixed, day);
-    renderComing(soon);
+    const ahead = outlook(all, data.settings.fixed, day, 6);
+    renderComing(soon, ahead);
     renderDuplicates();
     renderUpdated();
     $('undo').hidden = !data.undo;
@@ -338,7 +339,7 @@
     const sums = {};
     spend.forEach(x => { sums[x.cat] = (sums[x.cat] || 0) + x.t.amount; });
     renderDonut(sums, total);
-    renderHistory(counted, month, day);
+    renderHistory(counted, month, day, ahead);
     const max = Math.max(1, ...Object.values(sums));
     const { budgets } = data.settings, alerts = budgetAlerts(sums, budgets);
     $('alerts').replaceChildren(...alerts.map(a => {
@@ -369,7 +370,7 @@
 
   // ---------- Gráficos y proyecciones ----------
   const short = m => new Date(m + '-15T12:00').toLocaleDateString('es-CL', { month: 'short' }).replace('.', '');
-  const compact = n => n >= 1e6 ? '$' + (n / 1e6).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' M' : `$${Math.round(n / 1000)} mil`;
+  const compact = n => (n / 1e6).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); // en millones, corto para que quepan 8 meses
   const sum = xs => xs.reduce((s, x) => s + x.t.amount, 0);
 
   // Las 5 categorías mayores y el resto junto; el detalle completo está en la lista de abajo.
@@ -401,19 +402,24 @@
     $('donut').replaceChildren(ring, legend);
   }
 
-  // Gasto por mes y diferencia con el mes anterior.
-  function renderHistory(counted, month, day) {
+  // Partes de un mes futuro: [clase de color, nombre, monto].
+  const parts = a => [['basic', 'Básicos (aprox.)', a.basic], ['quota', 'Cuotas', a.quotas], ['fixed', 'Fijos', a.fixed]].filter(p => p[2] > 0);
+
+  // Gasto por mes, los 3 meses que vienen y diferencia con el mes anterior.
+  function renderHistory(counted, month, day, ahead) {
     const spend = counted.filter(x => x.cat !== INTERNAL), thisMonth = day.slice(0, 7);
     $('history').replaceChildren(); $('compare').replaceChildren();
     if (!spend.length) return;
     const first = data.tx.map(t => t.date).sort()[0], partial = Number(first.slice(8)) > 3 ? first.slice(0, 7) : '';
     const of = m => spend.filter(x => x.t.date.startsWith(m));
     const near = (m, n) => addMonths(m + '-01', n).slice(0, 7);
+    // Lo que viene solo se muestra junto al mes en curso; al mirar meses antiguos quedan 6 meses de historia.
+    const next = near(thisMonth, -4) <= month ? ahead.months.slice(0, 3).filter(a => a.total > 0) : [];
     let end = thisMonth;
     while (near(end, -5) > month) end = near(end, -1);
-    const months = [5, 4, 3, 2, 1, 0].map(n => near(end, -n)).filter(m => m >= first.slice(0, 7));
-    if (months.length > 1) {
-      const totals = months.map(m => sum(of(m))), max = Math.max(1, ...totals), card = el('div', '', 'card'), columns = el('div', '', 'columns');
+    const months = [5, 4, 3, 2, 1, 0].slice(next.length ? 1 : 0).map(n => near(end, -n)).filter(m => m >= first.slice(0, 7));
+    if (months.length + next.length > 1) {
+      const totals = months.map(m => sum(of(m))), max = Math.max(1, ...totals, ...next.map(a => a.total)), card = el('div', '', 'card'), columns = el('div', '', 'columns');
       months.forEach((m, i) => {
         const b = el('button', '', m === partial ? 'partial' : ''), plot = el('span', '', 'plot'), bar = el('i');
         bar.style.height = Math.max(0, totals[i]) / max * 100 + 'px';
@@ -423,8 +429,22 @@
         b.onclick = () => { $('month').value = m; render(); };
         columns.append(b);
       });
-      card.append(columns); $('history').append(el('h2', 'Gasto por mes'), card);
-      const notes = [months.includes(partial) && `${monthName(partial)} está incompleto: tiene datos desde el día ${Number(first.slice(8))}.`,
+      for (const a of next) {
+        const b = el('button', '', 'next'), plot = el('span', '', 'plot'), stack = el('span', '', 'pile');
+        const text = `${monthName(a.month)}, aproximado: ${money(a.total)}. ${parts(a).map(p => `${p[1]} ${money(p[2])}`).join(', ')}`;
+        stack.append(...parts(a).map(([kind, , v]) => { const bar = el('i', '', kind); bar.style.height = v / max * 100 + 'px'; return bar; }));
+        plot.append(el('span', compact(a.total)), stack); b.append(plot, el('small', short(a.month)));
+        b.setAttribute('aria-label', text); b.title = text;
+        b.onclick = () => $('coming').scrollIntoView({ behavior: 'smooth' });
+        columns.append(b);
+      }
+      card.append(columns); $('history').append(el('h2', next.length ? 'Gasto por mes y lo que viene' : 'Gasto por mes'), card);
+      if (next.length) {
+        const legend = el('ul', '', 'legend'), seen = new Map(next.flatMap(parts).map(p => [p[0], p[1]]));
+        legend.append(...['fixed', 'quota', 'basic'].filter(k => seen.has(k)).map(k => { const li = el('li'); li.append(el('span', '', 'dot ' + k), el('span', seen.get(k))); return li; }));
+        card.append(legend);
+      }
+      const notes = ['En millones de pesos.', months.includes(partial) && `${monthName(partial)} está incompleto: tiene datos desde el día ${Number(first.slice(8))}.`,
         months.includes(thisMonth) && `${monthName(thisMonth)} sigue en curso.`].filter(Boolean);
       if (notes.length) $('history').append(el('p', notes.join(' '), 'note'));
     }
@@ -462,18 +482,22 @@
     $('fixed').append(card);
   }
 
-  // Cuotas que faltan, por mes.
-  function renderComing(soon) {
+  // Los próximos 3 meses, y más si quedan cuotas: qué hay que pagar en cada uno.
+  function renderComing(soon, { months, base }) {
     $('coming').replaceChildren();
-    if (!soon.length) return;
-    const months = [...new Set(soon.map(x => x.t.date.slice(0, 7)))].sort(), card = el('ul', '', 'card');
-    card.append(...months.slice(0, 6).map(m => {
-      const items = soon.filter(x => x.t.date.startsWith(m)).sort((a, b) => b.t.amount - a.t.amount), li = el('li', '', 'item'), info = el('div');
-      info.append(el('strong', monthName(m)), el('small', items.map(x => `${pretty(x.t.merchant)} ${cuota(x.t)}`).join(', '), 'wrap'));
-      li.append(info, el('b', money(sum(items))));
+    const last = months.findLastIndex(a => a.items.length), list = months.slice(0, Math.max(3, last + 1)).filter(a => a.total > 0);
+    if (!list.length) return;
+    const card = el('ul', '', 'card');
+    card.append(...list.map(a => {
+      const li = el('li', '', 'item'), info = el('div');
+      info.append(el('strong', monthName(a.month)), el('small', parts(a).reverse().map(p => `${p[1]} ${money(p[2])}`).join(' · '), 'wrap'));
+      if (a.items.length) info.append(el('small', 'Cuotas: ' + [...a.items].sort((x, y) => y.t.amount - x.t.amount).map(x => `${pretty(x.t.merchant)} ${cuota(x.t)}`).join(', '), 'wrap'));
+      li.append(info, el('b', money(a.total)));
       return li;
     }));
-    $('coming').append(el('h2', 'Cuotas por venir'), card, el('p', `Total pendiente: ${money(sum(soon))}.`, 'note'));
+    const notes = [months[0].basic && `Básicos es el promedio de ${base.map(short).join(', ')} en ${BASICS.join(', ').replace(/, ([^,]*)$/, ' y $1').toLowerCase()}.`,
+      'No incluye comidas, compras ni otros gastos.', soon.length && `Cuotas pendientes en total: ${money(sum(soon))}.`].filter(Boolean);
+    $('coming').append(el('h2', 'Próximos meses'), card, el('p', notes.join(' '), 'note'));
   }
 
   // ---------- Formularios ----------
