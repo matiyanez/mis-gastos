@@ -58,6 +58,7 @@ Los filtros solo reenvían lo que llega desde ese momento. No reenvíes a mano: 
 - **Ahorro**: anota a mano el saldo de cada cuenta o inversión y actualízalo cuando quieras; la app guarda un saldo por mes. No se conecta a bancos ni corredoras.
 - **Suscripciones**: se detectan cobros del mismo comercio, cada 26 a 35 días y por un monto parecido (3 veces o más), y algunos servicios conocidos. Puedes descartar las que no lo sean.
 - **Resumen semanal**: solo en Apps Script. Se activa en Ajustes y llega los lunes a tu propia cuenta.
+- **Resumen por partes**: arriba, lo gastado día a día frente al mes anterior y a tu límite; al pasar el dedo se lee cada día. Debajo, *Este mes*, *Historial* y *Próximos*. La carga de datos está en Ajustes > Actualizar.
 - **Ocultar montos**: el ojo junto al total, en Resumen y en Ahorro, tapa todos los montos y deja porcentajes, para mostrar la app. Se recuerda al volver a abrirla. Los comercios, personas y comentarios siguen visibles, y lo que descargas trae los montos.
 - **Por confirmar**: lo que la app no reconoce suma como gasto y queda ahí hasta que elijas su categoría.
 - **Límites**: el aviso aparece al abrir la app, desde el 80% del límite. No hay notificaciones al teléfono.

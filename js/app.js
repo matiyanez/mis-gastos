@@ -61,7 +61,7 @@
   }
   function catIcon(cat) {
     const [color, paths] = Icons.categories[cat] || Icons.categories.Otros, box = el('span', '', 'icon');
-    box.style.background = color; box.append(svg(paths));
+    box.style.setProperty('--c', color); box.append(svg(paths));
     return box;
   }
 
@@ -295,7 +295,7 @@
   }
 
   // ---------- Vista ----------
-  const TABS = { home: 'Resumen', moves: 'Movimientos', saving: 'Ahorro', load: 'Actualizar', settings: 'Ajustes' };
+  const TABS = { home: 'Resumen', moves: 'Movimientos', saving: 'Ahorro', settings: 'Ajustes' };
   const monthName = m => { const t = new Date(m + '-15T12:00').toLocaleDateString('es-CL', { month: 'long', year: 'numeric' }).replace(' de ', ' '); return t[0].toUpperCase() + t.slice(1); };
   const dayName = d => { const t = new Date(d + 'T12:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' }); return t[0].toUpperCase() + t.slice(1); };
   // Nombre legible: sin el prefijo del medio de pago ni todo en mayúsculas.
@@ -306,13 +306,22 @@
 
   function show(tab) {
     document.querySelectorAll('[data-tab]').forEach(x => { x.hidden = x.dataset.tab !== tab; });
-    $('title').textContent = TABS[tab];
-    $('period').hidden = !['home', 'moves'].includes(tab);
+    const byMonth = ['home', 'moves'].includes(tab); // ahí el mes hace de título
+    $('title').textContent = TABS[tab]; $('title').className = byMonth ? 'sr' : '';
+    $('period').hidden = !byMonth;
     [...$('tabs').children].forEach(b => b.dataset.to === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
     window.scrollTo(0, 0);
   }
+  // Partes de una sección: Este mes, Historial y Próximos en Resumen; las de Ajustes.
+  function pick(name) {
+    const section = document.querySelector(`[data-pick="${name}"]`).closest('section');
+    section.querySelectorAll('[data-pick]').forEach(b => b.setAttribute('aria-pressed', b.dataset.pick === name));
+    section.querySelectorAll('[data-part]').forEach(x => { x.hidden = x.dataset.part !== name; });
+  }
   function openCategory(cat) { onlyCat = cat; $('search').value = ''; render(); show('moves'); }
 
+  const TOP = 5; // categorías a la vista antes de "Ver las…"
+  let allCats = false;
   function render() {
     renderEye();
     const day = today(), thisMonth = day.slice(0, 7);
@@ -324,13 +333,15 @@
     $('month').replaceChildren(...months.map(m => new Option(monthName(m), m)));
     $('month').value = months.includes(current) ? current : months[0] || '';
     const month = $('month').value, at = months.indexOf(month);
-    for (const id of ['prev', 'month', 'next']) $(id).hidden = !months.length;
+    for (const id of ['prev', 'monthBox', 'next']) $(id).hidden = !months.length;
+    $('monthName').textContent = month && (month.startsWith(thisMonth.slice(0, 4)) ? monthName(month).split(' ')[0] : monthName(month));
     $('prev').disabled = at >= months.length - 1; $('next').disabled = at <= 0;
     const list = counted.filter(x => x.t.date.startsWith(month)).sort((a, b) => b.t.date.localeCompare(a.t.date));
     const spend = list.filter(x => x.cat !== INTERNAL);
     const total = spend.reduce((s, x) => s + x.t.amount, 0);
     $('totalLabel').textContent = month ? `Gastado en ${monthName(month).split(' ')[0].toLowerCase()}` : 'Gastado';
     $('total').textContent = money(total);
+    document.querySelector('[data-pick=now]').textContent = !month || month === thisMonth ? 'Este mes' : $('monthName').textContent.split(' ')[0];
     const live = month === thisMonth, fixed = live ? fixedStatus(data.settings.fixed, spend.map(x => x.t), month) : [];
     const soon = all.filter(x => x.t.projected && x.t.date > day && x.cat !== INTERNAL);
     renderSaving(month, total, live && {
@@ -348,31 +359,35 @@
     spend.forEach(x => { sums[x.cat] = (sums[x.cat] || 0) + x.t.amount; });
     renderDonut(sums, total);
     renderHistory(counted, month, day, ahead);
+    if (!$('history').children.length && !$('compare').children.length) $('history').append(el('p', 'Aquí verás tus meses cuando tengas más de uno.', 'empty'));
+    if (!$('coming').children.length && !$('subs').children.length) $('coming').append(el('p', 'Aquí verás cuotas, gastos fijos y suscripciones por venir.', 'empty'));
+    renderPace(counted, month, day, total);
     const max = Math.max(1, ...Object.values(sums));
     const { budgets, limit: cap } = data.settings, alerts = budgetAlerts(sums, budgets);
-    // Un aviso para el total del mes y uno solo que junta las categorías.
-    const warn = (over, title, text) => { const li = el('li', '', over ? 'over' : 'close'); li.append(el('strong', title), text); return li; };
-    const over = alerts.filter(a => a.over), near = alerts.filter(a => !a.over), join = xs => xs.join(', ') + '.';
-    $('alerts').replaceChildren(...budgetAlerts({ total }, { total: cap }).map(a => warn(a.over, a.over ? 'Superaste tu límite del mes' : 'Cerca de tu límite del mes',
-      a.over ? (veil ? `Vas en ${share(a.spent, cap)} de tu límite.` : `Te pasaste por ${money(a.spent - cap)} de ${money(cap)}.`) : `Vas en ${Math.floor(a.spent / cap * 100)}%.${veil ? '' : ` Quedan ${money(cap - a.spent)}.`}`)),
-      ...(over.length ? [warn(true, over.length === 1 ? '1 categoría sobre su límite' : `${over.length} categorías sobre su límite`, join(over.map(a => `${a.cat} ${veil ? share(a.spent, a.limit) : '+' + money(a.spent - a.limit)}`)))] : []),
-      ...(near.length ? [warn(false, 'Cerca de su límite', join(near.map(a => `${a.cat} ${Math.floor(a.spent / a.limit * 100)}%`)))] : []));
+    const over = alerts.filter(a => a.over).length, many = (n, one, more) => n === 1 ? one : more;
+    $('limitLine').className = cap && total > cap ? 'late' : '';
+    $('limitLine').textContent = !cap || !month ? '' : veil ? `${share(total, cap)} de tu límite` : total > cap ? `${money(total - cap)} sobre tu límite` : `Quedan ${money(cap - total)} de tu límite`;
+    const tile = (id, n, text) => { $(id).hidden = !n; $(id).replaceChildren(el('b', n), el('span', text)); };
+    tile('overs', over || alerts.length, over ? many(over, 'categoría sobre su límite', 'categorías sobre su límite') : many(alerts.length, 'categoría cerca de su límite', 'categorías cerca de su límite'));
+    const unsure = list.filter(x => x.cat === UNCONFIRMED).length;
+    if (!unsure && onlyCat === UNCONFIRMED) onlyCat = null;
+    tile('confirm', unsure, many(unsure, 'gasto por confirmar', 'gastos por confirmar'));
     // Con límite, la barra muestra cuánto llevas de él; sin límite, compara con la categoría mayor.
-    $('bars').replaceChildren(...Object.entries(sums).sort((a, b) => b[1] - a[1]).map(([cat, v]) => {
-      const alert = alerts.find(a => a.cat === cat), limit = budgets[cat];
-      const li = el('li'), row = el('button', '', 'item' + (alert ? (alert.over ? ' over' : ' close') : '')), info = el('div'), line = el('span', '', 'line'), track = el('span', '', 'track'), fill = el('i');
+    const sorted = Object.entries(sums).sort((a, b) => b[1] - a[1]), few = sorted.length <= TOP;
+    $('allCats').hidden = few; $('allCats').textContent = allCats ? 'Ver menos' : `Ver las ${sorted.length}`;
+    $('donut').hidden = !allCats && !few;
+    $('bars').replaceChildren(...sorted.slice(0, allCats ? undefined : TOP).map(([cat, v]) => {
+      const limit = budgets[cat], past = limit && v > limit;
+      const li = el('li'), row = el('button', '', 'item' + (past ? ' over' : '')), info = el('div'), line = el('span', '', 'line'), track = el('span', '', 'track'), fill = el('i');
       fill.style.width = Math.max(0, Math.min(100, v / (limit || max) * 100)) + '%'; track.style.display = 'block'; track.append(fill);
       line.append(el('strong', cat), el('b', veil ? share(v, total) : money(v)));
-      info.append(line, track, el('small', v <= 0 ? 'Te devolvieron lo gastado o más' : total <= 0 ? '' : `${Math.round(v / total * 100)}% del total${limit ? ` · ${Math.round(v / limit * 100)}% de tu límite${veil ? '' : ` de ${money(limit)}`}` : ''}`));
+      const text = v <= 0 ? 'Te devolvieron lo gastado o más' : !limit ? (total > 0 ? `${share(v, total)} del total` : '') : veil ? `${share(v, limit)} de tu límite` : past ? `${money(v - limit)} sobre tu límite` : `Quedan ${money(limit - v)} de ${money(limit)}`;
+      info.append(line, track, el('small', text, past ? 'late' : ''));
       row.append(catIcon(cat), info); row.onclick = () => openCategory(cat);
       li.append(row);
       return li;
     }));
-    if (!spend.length) $('bars').append(el('li', 'Aún no hay gastos. Carga tus datos en Actualizar.', 'empty'));
-    const unsure = list.filter(x => x.cat === UNCONFIRMED).length;
-    if (!unsure && onlyCat === UNCONFIRMED) onlyCat = null;
-    $('confirm').hidden = !unsure;
-    $('confirm').replaceChildren(el('span', `${unsure} por confirmar`), el('span', veil ? share(sums[UNCONFIRMED] || 0, total) : money(sums[UNCONFIRMED] || 0)));
+    if (!spend.length) $('bars').append(el('li', data.tx.length ? 'Aún no hay gastos este mes.' : 'Aún no hay gastos. Carga tus datos en Ajustes.', 'empty'));
     renderList(list);
     renderAccounts(counted, day);
   }
@@ -382,13 +397,51 @@
   const compact = n => (n / 1e6).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); // en millones, corto para que quepan 8 meses
   const sum = xs => xs.reduce((s, x) => s + x.t.amount, 0);
 
+  // Lo gastado día a día, junto al mes anterior y al límite. Al pasar el dedo se lee cada día.
+  function renderPace(counted, month, day, total) {
+    $('pace').replaceChildren();
+    if (!month || !counted.some(x => x.cat !== INTERNAL && x.t.date.startsWith(month))) return;
+    const size = m => new Date(m.slice(0, 4), m.slice(5), 0).getDate(), first = data.tx.map(t => t.date).sort()[0];
+    const run = (m, days) => {
+      const by = Array(days).fill(0);
+      counted.forEach(x => { if (x.cat !== INTERNAL && x.t.date.startsWith(m) && x.t.date.slice(8) <= days) by[x.t.date.slice(8) - 1] += x.t.amount; });
+      let acc = 0;
+      return by.map(v => acc += v);
+    };
+    const prev = addMonths(month + '-01', -1).slice(0, 7), whole = prev > first.slice(0, 7) || (prev === first.slice(0, 7) && Number(first.slice(8)) <= 3); // un mes a medias no sirve para comparar
+    const now = run(month, month === day.slice(0, 7) ? Number(day.slice(8)) : size(month)), before = whole ? run(prev, size(prev)) : [], cap = data.settings.limit;
+    const last = Math.max(size(month), before.length), max = Math.max(1, cap, ...now, ...before) * 1.06, NS = 'http://www.w3.org/2000/svg';
+    const x = i => i / (last - 1) * 100, y = v => 100 - Math.max(0, v) / max * 100, path = a => a.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(2)} ${y(v).toFixed(2)}`).join('');
+    const plot = el('div', '', 'plot'), chart = document.createElementNS(NS, 'svg'), dot = el('i', '', 'point'), guide = el('i', '', 'guide'), axis = el('p', '', 'axis'), legend = el('p', '', 'keys');
+    const draw = (d, cls) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('class', cls); chart.append(p); };
+    chart.setAttribute('viewBox', '0 0 100 100'); chart.setAttribute('preserveAspectRatio', 'none'); chart.setAttribute('aria-hidden', 'true');
+    draw(`${path(now)}L${x(now.length - 1)} 100L0 100Z`, 'area');
+    if (before.length) draw(path(before), 'before');
+    draw(path(now), 'now');
+    plot.append(chart);
+    if (cap) { const line = el('span', veil ? 'Límite' : `Límite ${money(cap)}`, 'limit'); line.style.top = y(cap) + '%'; plot.append(line); }
+    plot.append(guide, dot);
+    const name = m => monthName(m).split(' ')[0], value = n => veil ? share(n, cap || total) : money(n);
+    const at = i => { // sin día elegido queda en el último
+      const d = i ?? now.length - 1, own = Math.min(d, now.length - 1);
+      dot.style.left = guide.style.left = x(own) + '%'; dot.style.top = y(now[own]) + '%'; guide.hidden = i === undefined;
+      const key = (m, n, cls) => { const k = el('span', i === undefined ? name(m) : `${own + 1} ${short(m)} `, cls); if (i !== undefined) k.append(el('b', value(n))); return k; };
+      legend.replaceChildren(key(month, now[own], 'k1'), ...(before.length ? [key(prev, before[Math.min(own, before.length - 1)], 'k2')] : []));
+    };
+    const move = e => { const r = plot.getBoundingClientRect(); at(Math.max(0, Math.min(now.length - 1, Math.round((e.clientX - r.left) / r.width * (last - 1))))); };
+    plot.onpointerdown = plot.onpointermove = move; plot.onpointerleave = plot.onpointercancel = () => at();
+    plot.setAttribute('role', 'img'); plot.setAttribute('aria-label', `Gasto acumulado de ${name(month).toLowerCase()}: ${value(total)} al día ${now.length}${before.length ? `; en ${name(prev).toLowerCase()} ibas en ${value(before[Math.min(now.length, before.length) - 1])}` : ''}.`);
+    axis.append(el('span', '1'), el('span', '15'), el('span', last)); axis.children[1].style.left = x(14) + '%';
+    at(); $('pace').append(plot, axis, legend);
+  }
+
   // Las 5 categorías mayores y el resto junto; el detalle completo está en la lista de abajo.
   function renderDonut(sums, total) {
     const sorted = Object.entries(sums).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
     if (sorted.length < 2) return $('donut').replaceChildren();
     const head = sorted.length > 6 ? sorted.slice(0, 5) : sorted, rest = sorted.slice(head.length);
     const parts = head.map(([cat, v]) => ({ name: cat, v, color: (Icons.categories[cat] || Icons.categories.Otros)[0], cat }));
-    if (rest.length) parts.push({ name: `Otras ${rest.length}`, v: rest.reduce((s, x) => s + x[1], 0), color: '#a9a9b2' });
+    if (rest.length) parts.push({ name: `Otras ${rest.length}`, v: rest.reduce((s, x) => s + x[1], 0), color: '#8f979f' });
     const NS = 'http://www.w3.org/2000/svg', chart = document.createElementNS(NS, 'svg'), ring = el('div', '', 'ring'), legend = el('ul');
     chart.setAttribute('viewBox', '-50 -50 100 100'); chart.setAttribute('aria-hidden', 'true');
     const whole = parts.reduce((s, p) => s + p.v, 0);
@@ -429,7 +482,7 @@
     while (near(end, -5) > month) end = near(end, -1);
     const months = [5, 4, 3, 2, 1, 0].slice(next.length ? 1 : 0).map(n => near(end, -n)).filter(m => m >= first.slice(0, 7));
     if (months.length + next.length > 1) {
-      const totals = months.map(m => sum(of(m))), cap = data.settings.limit, max = Math.max(1, cap, ...totals, ...next.map(a => a.total)), card = el('div', '', 'card'), columns = el('div', '', 'columns');
+      const totals = months.map(m => sum(of(m))), cap = data.settings.limit, max = Math.max(1, cap, ...totals, ...next.map(a => a.total)), card = el('div'), columns = el('div', '', 'columns');
       const tag = n => veil ? share(n, cap || max) : compact(n);
       months.forEach((m, i) => {
         const b = el('button', '', m === partial ? 'partial' : ''), plot = el('span', '', 'plot'), bar = el('i');
@@ -446,7 +499,7 @@
         stack.append(...parts(a).map(([kind, , v]) => { const bar = el('i', '', kind); bar.style.height = v / max * 100 + 'px'; return bar; }));
         plot.append(el('span', tag(a.total)), stack); b.append(plot, el('small', short(a.month)));
         b.setAttribute('aria-label', text); b.title = text;
-        b.onclick = () => $('coming').scrollIntoView({ behavior: 'smooth' });
+        b.onclick = () => pick('next');
         columns.append(b);
       }
       if (cap) {
@@ -497,17 +550,26 @@
     $('fixed').append(card);
   }
 
+  const opened = {}; // meses que abriste o cerraste
   // Los próximos 3 meses, y más si quedan cuotas: qué hay que pagar en cada uno.
   function renderComing(soon, { months, base }) {
     $('coming').replaceChildren();
     const last = months.findLastIndex(a => a.items.length), list = months.slice(0, Math.max(3, last + 1)).filter(a => a.total > 0);
     if (!list.length) return;
     const card = el('ul', '', 'card');
-    card.append(...list.map(a => {
-      const li = el('li', '', 'item'), info = el('div');
-      info.append(el('strong', monthName(a.month)), el('small', detail(a, ' · '), 'wrap'));
-      if (a.items.length) info.append(el('small', 'Cuotas: ' + [...a.items].sort((x, y) => y.t.amount - x.t.amount).map(x => `${pretty(x.t.merchant)} ${cuota(x.t)}`).join(', '), 'wrap'));
-      li.append(info, el('b', money(a.total)));
+    card.append(...list.map((a, i) => {
+      const li = el('li'), box = el('details'), head = el('summary'), line = el('span', '', 'line'), mix = el('span', '', 'mix'), rows = el('ul');
+      const name = el('strong', monthName(a.month)); name.append(svg(Icons.ui.down));
+      line.append(name, el('b', money(a.total)));
+      const row = (cls, name, v) => { const r = el('li', '', cls ? '' : 'sub'); if (cls) r.append(el('span', '', 'dot ' + cls)); r.append(el('span', name), el('span', veil ? share(v, a.total) : money(v))); return r; };
+      for (const [kind, name, v] of parts(a).reverse()) {
+        const bit = el('i', '', kind); bit.style.flexGrow = v; mix.append(bit);
+        rows.append(row(kind, name, v));
+        if (kind === 'quota') rows.append(...[...a.items].sort((x, y) => y.t.amount - x.t.amount).map(x => row('', `${pretty(x.t.merchant)} ${cuota(x.t)}`, x.t.amount)));
+      }
+      head.append(line, mix); box.append(head, rows); box.open = opened[a.month] ?? !i;
+      box.ontoggle = () => { opened[a.month] = box.open; };
+      li.append(box);
       return li;
     }));
     const notes = [months[0].basic && `Básicos es el promedio de ${base.map(short).join(', ')} en ${BASICS.join(', ').toLowerCase()} y vuelos, sin repetir las cuotas de vuelos que ya vienen.`,
@@ -583,13 +645,13 @@
     $('balance').replaceChildren(el('h2', 'Lo que te queda cada mes'));
     if (!rows.length) return $('balance').append(el('p', 'Anota tus ingresos del mes en Resumen para ver si ahorras o quedas en negativo.', 'note'));
     const up = Math.max(0, monthly, ...rows.map(b => b.left)), down = Math.max(0, ...rows.map(b => -b.left)), scale = 100 / Math.max(1, up + down);
-    const chart = el('div', '', 'card'), columns = el('div', '', 'columns balance');
+    const chart = el('div'), columns = el('div', '', 'columns balance');
     columns.append(...rows.map(({ month: m, income, spent, left }) => {
       const b = el('button'), top = el('span', '', 'up'), low = el('span', '', 'down'), bar = el('i', '', left < 0 ? 'minus' : 'plus'), label = el('span', veil ? share(left, income) : Math.round(left / 1000).toLocaleString('es-CL'));
       top.style.height = up * scale + 20 + 'px'; low.style.height = down * scale + (down ? 20 : 0) + 'px'; bar.style.height = Math.abs(left) * scale + 'px';
       if (left < 0) low.append(bar, label); else top.append(label, bar);
       b.title = veil ? `${monthName(m)}: ${left < 0 ? 'faltó' : 'quedó'} ${share(Math.abs(left), income)} del ingreso` : `${monthName(m)}: ingreso ${money(income)}, gasto ${money(spent)}, ${left < 0 ? 'faltaron' : 'quedaron'} ${money(Math.abs(left))}`; b.setAttribute('aria-label', b.title);
-      b.append(top, low, el('small', short(m))); b.onclick = () => { $('month').value = m; render(); show('home'); };
+      b.append(top, low, el('small', short(m))); b.onclick = () => { $('month').value = m; render(); pick('now'); show('home'); };
       return b;
     }));
     if (monthly) {
@@ -712,7 +774,7 @@
       head.append(el('span', dayName(day)), el('span', money(items.filter(x => x.cat !== INTERNAL).reduce((s, x) => s + x.t.amount, 0))));
       group.append(...items.map(({ t, cat }) => {
         const li = el('li'), row = el('button', '', 'item' + (cat === INTERNAL ? ' internal' : '')), info = el('div');
-        info.append(el('strong', pretty(t.merchant)), el('small', [t.note, cat, flags(t)].filter(Boolean).join(' · ')));
+        info.append(el('strong', pretty(t.merchant)), el('small', [t.note, cat, t.method, t.installment && 'cuota ' + cuota(t), t.review && 'revisar'].filter(Boolean).join(' · ')));
         row.append(catIcon(cat), info, el('b', money(t.amount)));
         row.onclick = () => openMove(t.src || t, cat);
         li.append(row);
@@ -865,6 +927,10 @@
     b.dataset.to = tab; b.append(svg(Icons.ui[tab]), el('span', name)); b.onclick = () => show(tab);
     return b;
   }));
+  document.querySelectorAll('[data-pick]').forEach(b => { b.onclick = () => pick(b.dataset.pick); });
+  $('monthBox').insertBefore(svg(Icons.ui.down), $('month'));
+  $('allCats').onclick = () => { allCats = !allCats; render(); };
+  $('overs').onclick = () => { allCats = true; render(); $('catsTitle').scrollIntoView({ behavior: 'smooth' }); };
   $('confirm').onclick = () => openCategory(UNCONFIRMED);
   $('chip').onclick = () => { onlyCat = null; render(); };
   $('search').oninput = render;
@@ -927,7 +993,7 @@
   $('clientId').parentElement.hidden = cloud;
   $('autoRow').hidden = $('weeklyBox').hidden = !cloud;
   setData(cloud ? {} : JSON.parse(localStorage.getItem(KEY) || '{}'));
-  showSettings(); render(); show('home');
+  showSettings(); render(); pick('now'); pick('load'); show('home');
   if (cloud) {
     // Hasta cargar los datos no se puede tocar nada: así no se guarda una lista vacía encima.
     document.body.inert = true; status('Cargando…');

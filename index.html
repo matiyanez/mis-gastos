@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
+  <meta name="theme-color" content="#101a2b" media="(prefers-color-scheme:dark)">
   <title>Mis gastos</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -10,45 +12,56 @@
   <header>
     <h1 id="title">Resumen</h1>
     <div id="period">
-      <button id="prev" class="round" aria-label="Mes anterior"></button>
-      <select id="month" aria-label="Mes"></select>
-      <button id="next" class="round" aria-label="Mes siguiente"></button>
+      <label id="monthBox"><span id="monthName"></span><select id="month" aria-label="Mes"></select></label>
+      <button id="prev" class="step" aria-label="Mes anterior"></button>
+      <button id="next" class="step" aria-label="Mes siguiente"></button>
       <button id="add" class="round" aria-label="Agregar gasto o devolución"></button>
     </div>
   </header>
 
   <main>
     <section data-tab="home">
-      <div class="card hero">
+      <div class="hero">
         <small id="totalLabel">Gastado</small>
         <div class="sum"><p id="total">$0</p><button class="eye round"></button></div>
-        <div id="meter" hidden><i></i></div>
-        <p id="saving"></p>
-        <p id="after"></p>
-        <label class="row">Ingresos del mes <input id="income" inputmode="numeric" placeholder="Agregar"></label>
+        <p id="limitLine"></p>
+        <div id="pace"></div>
       </div>
-      <div id="history"></div>
-      <button id="confirm" class="card row link" hidden></button>
-      <div id="files"></div>
-      <div id="dups"></div>
-      <ul id="alerts" role="status"></ul>
-      <div id="fixed"></div>
-      <div id="coming"></div>
-      <div id="subs"></div>
-      <h2>Por categoría</h2>
-      <div id="donut" class="card"></div>
-      <ul id="bars" class="card"></ul>
-      <div id="compare"></div>
+      <div class="seg" role="group" aria-label="Ver">
+        <button data-pick="now">Este mes</button><button data-pick="past">Historial</button><button data-pick="next">Próximos</button>
+      </div>
+      <div data-part="now">
+        <div id="files"></div>
+        <div id="dups"></div>
+        <div id="todo"><button id="confirm" class="tile" hidden></button><button id="overs" class="tile" hidden></button></div>
+        <h2 id="catsTitle">En qué se fue <button id="allCats" class="more"></button></h2>
+        <div id="donut"></div>
+        <ul id="bars" class="card"></ul>
+        <h2>Ingresos y ritmo</h2>
+        <div class="card">
+          <label class="row">Ingresos del mes <input id="income" inputmode="numeric" placeholder="Agregar"></label>
+          <div class="pad"><div id="meter" hidden><i></i></div><p id="saving"></p><p id="after"></p></div>
+        </div>
+        <div id="fixed"></div>
+      </div>
+      <div data-part="past">
+        <div id="history"></div>
+        <div id="compare"></div>
+      </div>
+      <div data-part="next">
+        <div id="coming"></div>
+        <div id="subs"></div>
+      </div>
     </section>
 
     <section data-tab="moves" hidden>
-      <input type="search" id="search" placeholder="Buscar comercio, categoría o comentario" aria-label="Buscar">
+      <input type="search" id="search" placeholder="Buscar gasto o categoría" aria-label="Buscar">
       <button id="chip" hidden></button>
       <div id="list"></div>
     </section>
 
     <section data-tab="saving" hidden>
-      <div class="card hero">
+      <div class="hero">
         <small>Ahorro total</small>
         <div class="sum"><p id="savedTotal" class="amount">$0</p><button class="eye round"></button></div>
         <p id="savedInfo"></p>
@@ -66,54 +79,60 @@
       <p id="fundsNote" class="note"></p>
     </section>
 
-    <section data-tab="load" hidden>
-      <h2>Correo</h2>
-      <div class="card">
-        <label class="row">Leer correos desde <input type="date" id="since"></label>
-        <label class="row" id="autoRow">Revisar cada hora <input type="checkbox" id="auto" class="switch"></label>
-        <button id="sync" class="main">Sincronizar Gmail</button>
-      </div>
-      <p class="note">La fecha solo indica qué correos leer. Para ver otro mes, usa las flechas de Resumen o Movimientos.</p>
-      <h2>Cartola</h2>
-      <div class="card">
-        <label class="row">Banco, si es Excel o CSV <select id="bank"><option>BancoEstado</option><option>Santander</option></select></label>
-        <label class="row link file">Elegir cartola<input type="file" id="file" accept=".pdf,.xlsx,.xls,.csv"></label>
-      </div>
-      <h2>Por facturar de Santander</h2>
-      <div class="card">
-        <textarea id="pending" rows="5" aria-label="Lista por facturar" placeholder="En el banco abre tu tarjeta &gt; Por facturar, copia la lista y pégala aquí"></textarea>
-        <button id="addPending" class="row link">Agregar compras</button>
-      </div>
-      <h2>Última actualización</h2>
-      <ul id="updated" class="card"></ul>
-    </section>
-
     <section data-tab="settings" hidden>
-      <h2>Límites mensuales</h2>
-      <div id="budgets" class="card"></div>
-      <p class="note" id="budgetNote"></p>
-      <div id="weeklyBox">
-        <h2>Resumen semanal</h2>
+      <div class="seg" role="group" aria-label="Ver">
+        <button data-pick="load">Actualizar</button><button data-pick="limits">Límites</button><button data-pick="account">Cuenta</button>
+      </div>
+      <div data-part="load">
+        <h2>Correo</h2>
         <div class="card">
-          <label class="row">Enviarme un correo los lunes <input type="checkbox" id="weekly" class="switch"></label>
-          <button id="sendNow" class="row link">Enviar uno ahora</button>
+          <label class="row">Leer correos desde <input type="date" id="since"></label>
+          <label class="row" id="autoRow">Revisar cada hora <input type="checkbox" id="auto" class="switch"></label>
+          <button id="sync" class="main">Sincronizar Gmail</button>
         </div>
-        <p class="note">Llega a la misma cuenta de Google donde corre la app.</p>
+        <p class="note">La fecha solo indica qué correos leer. Para ver otro mes, cámbialo arriba en Resumen o Movimientos.</p>
+        <h2>Cartola</h2>
+        <div class="card">
+          <label class="row">Banco, si es Excel o CSV <select id="bank"><option>BancoEstado</option><option>Santander</option></select></label>
+          <label class="row link file">Elegir cartola<input type="file" id="file" accept=".pdf,.xlsx,.xls,.csv"></label>
+        </div>
+        <h2>Por facturar de Santander</h2>
+        <div class="card">
+          <textarea id="pending" rows="5" aria-label="Lista por facturar" placeholder="En el banco abre tu tarjeta &gt; Por facturar, copia la lista y pégala aquí"></textarea>
+          <button id="addPending" class="row link">Agregar compras</button>
+        </div>
+        <h2>Última actualización</h2>
+        <ul id="updated" class="card"></ul>
       </div>
-      <h2>Cuenta</h2>
-      <div class="card">
-        <label class="stack">Tus nombres en transferencias propias, separados por coma<input id="ownNames"></label>
-        <label class="stack">Client ID de Google<input id="clientId" autocomplete="off"></label>
-        <button id="saveSettings" class="row link">Guardar</button>
+      <div data-part="limits">
+        <h2>Límites mensuales</h2>
+        <div id="budgets" class="card"></div>
+        <p class="note" id="budgetNote"></p>
       </div>
-      <h2>Tus datos</h2>
-      <div class="card">
-        <button id="excel" class="row link">Descargar en Excel</button>
-        <button id="export" class="row link">Descargar respaldo</button>
-        <label class="row link file">Restaurar respaldo<input type="file" id="restore" accept=".json"></label>
+      <div data-part="account">
+        <h2>Cuenta</h2>
+        <div class="card">
+          <label class="stack">Tus nombres en transferencias propias, separados por coma<input id="ownNames"></label>
+          <label class="stack">Client ID de Google<input id="clientId" autocomplete="off"></label>
+          <button id="saveSettings" class="row link">Guardar</button>
+        </div>
+        <div id="weeklyBox">
+          <h2>Resumen semanal</h2>
+          <div class="card">
+            <label class="row">Enviarme un correo los lunes <input type="checkbox" id="weekly" class="switch"></label>
+            <button id="sendNow" class="row link">Enviar uno ahora</button>
+          </div>
+          <p class="note">Llega a la misma cuenta de Google donde corre la app.</p>
+        </div>
+        <h2>Tus datos</h2>
+        <div class="card">
+          <button id="excel" class="row link">Descargar en Excel</button>
+          <button id="export" class="row link">Descargar respaldo</button>
+          <label class="row link file">Restaurar respaldo<input type="file" id="restore" accept=".json"></label>
+        </div>
+        <button id="undo" class="card row link" hidden></button>
+        <p class="note">El respaldo contiene tus gastos: guárdalo en un lugar privado.</p>
       </div>
-      <button id="undo" class="card row link" hidden></button>
-      <p class="note">El respaldo contiene tus gastos: guárdalo en un lugar privado.</p>
     </section>
   </main>
 
