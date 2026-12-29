@@ -510,7 +510,7 @@
       li.append(info, el('b', money(a.total)));
       return li;
     }));
-    const notes = [months[0].basic && `Básicos es el promedio de ${base.map(short).join(', ')} en ${BASICS.join(', ').replace(/, ([^,]*)$/, ' y $1').toLowerCase()}.`,
+    const notes = [months[0].basic && `Básicos es el promedio de ${base.map(short).join(', ')} en ${BASICS.join(', ').toLowerCase()} y vuelos, sin repetir las cuotas de vuelos que ya vienen.`,
       'No incluye comidas, compras ni otros gastos.', !veil && soon.length && `Cuotas pendientes en total: ${money(sum(soon))}.`].filter(Boolean);
     $('coming').append(el('h2', 'Próximos meses'), card, el('p', notes.join(' '), 'note'));
   }

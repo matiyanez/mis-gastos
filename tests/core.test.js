@@ -375,3 +375,12 @@ test('Uber: un cobro suelto, como el de una cancelación, sigue contando', () =>
   tx.push(...C.mergeStatement(tx, C.parseStatementLines(['SANTIAGO 10/12/26 PAYU *UBER TRIP $500', 'SANTIAGO 10/12/26 PAYU *UBER TRIP $3.300', 'SANTIAGO 11/12/26 PAYU *UBER TRIP $1.500'], 'Santander')).added);
   assert.deepStrictEqual(tx.map(t => t.amount), [3800, 1500]);
 });
+
+test('próximos meses: los vuelos son básicos y sus cuotas pendientes no se cuentan dos veces', () => {
+  const x = (date, amount, merchant, cat, extra) => ({ cat, t: { date, amount, merchant, type: 'gasto', ...extra } });
+  const rows = [x('2026-08-01', 1, 'Tienda', 'Compras'), x('2026-09-10', 90000, 'LATAM.COM', 'Viajes'), x('2026-10-10', 60000, 'JETSMART AIRLINES', 'Viajes', { installment: '1/3' }),
+    x('2026-10-11', 50000, 'Hotel', 'Viajes'), x('2026-11-05', 30000, 'Bus', 'Transporte'),
+    x('2027-01-10', 20000, 'LATAM.COM', 'Viajes', { projected: true, installment: '2/3' }), x('2027-02-10', 90000, 'LATAM.COM', 'Viajes', { projected: true, installment: '3/3' })];
+  const { months } = C.outlook(rows, [], '2026-12-28', 3);
+  assert.deepStrictEqual(months.map(m => [m.basic, m.quotas, m.total]), [[40000, 20000, 60000], [10000, 90000, 100000], [60000, 0, 60000]]);
+});

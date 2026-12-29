@@ -404,16 +404,21 @@
   // Lo que viene en los próximos n meses: gastos fijos, cuotas y un aproximado de gastos básicos,
   // que es el promedio de los últimos 3 meses completos (sin contar lo que ya es fijo o cuota).
   const BASICS = ['Hogar y servicios', 'Supermercado', 'Transporte'];
+  // Los vuelos también son básicos (el resto de Viajes, no). Aquí cuentan aunque se paguen en cuotas.
+  const FLIGHTS = /latam|jetsmart|sky airline|airlines?\b|aerolinea|avianca/;
+  const isFlight = x => x.cat === 'Viajes' && FLIGHTS.test(norm(x.t.merchant));
   function outlook(rows, fixed, date, n) {
     const month = k => addMonths(date.slice(0, 7) + '-01', k).slice(0, 7), sum = xs => Math.round(xs.reduce((s, x) => s + x.t.amount, 0));
     const own = rows.filter(x => x.cat !== INTERNAL && !(fixed || []).some(f => f.key === norm(x.t.merchant)));
     const first = rows.filter(x => !x.t.projected).map(x => x.t.date).sort()[0] || date;
     const base = [3, 2, 1].map(k => month(-k)).filter(m => m > first.slice(0, 7) || (m === first.slice(0, 7) && Number(first.slice(8)) <= 3));
-    const daily = own.filter(x => BASICS.includes(x.cat) && !x.t.installment && base.includes(x.t.date.slice(0, 7)));
-    const basic = base.length ? Math.max(0, Math.round(sum(daily) / base.length)) : 0;
+    const daily = own.filter(x => (isFlight(x) || (BASICS.includes(x.cat) && !x.t.installment)) && base.includes(x.t.date.slice(0, 7)));
+    const usual = base.length ? sum(daily) / base.length : 0, flights = base.length ? Math.max(0, sum(daily.filter(isFlight)) / base.length) : 0;
     const steady = (fixed || []).reduce((s, f) => s + f.amount, 0);
     return { base, months: Array.from({ length: n }, (_, i) => {
       const m = month(i + 1), items = own.filter(x => x.t.projected && x.t.date.startsWith(m)), quotas = sum(items);
+      // Las cuotas de vuelos que ya vienen son parte de lo que se suele gastar en vuelos: no se suman encima.
+      const basic = Math.max(0, Math.round(usual - Math.min(flights, sum(items.filter(isFlight)))));
       return { month: m, fixed: steady, quotas, basic, total: steady + quotas + basic, items };
     }) };
   }
