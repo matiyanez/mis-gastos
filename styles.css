@@ -75,4 +75,4 @@ dialog>p{white-space:pre-line;overflow-wrap:anywhere;margin-bottom:16px}dialog>i
 @media (min-width:600px){.sheet{margin:auto;border-radius:18px}.grid{grid-template-columns:repeat(3,1fr)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 #history:not(:empty){margin-bottom:20px}
-#eye{margin-left:auto}.row input:disabled{opacity:1;-webkit-text-fill-color:var(--soft)}
+.sum{display:flex;align-items:center;gap:12px}.sum .eye{flex:none}.row input:disabled{opacity:1;-webkit-text-fill-color:var(--soft)}

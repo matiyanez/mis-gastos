@@ -633,7 +633,7 @@
   // ---------- Formularios ----------
   // Devuelve los valores, 'quitar' o null si se cancela.
   function form(title, fields, { yes = 'Guardar', remove } = {}) {
-    if (veil && Object.values(fields).some(f => f.numeric && !f.max && f.value)) { status('Toca el ojo para mostrar los montos y poder editar.'); return Promise.resolve(null); }
+    if (veil && Object.values(fields).some(f => f.numeric && !f.max && f.value)) { status('Para editar, muestra los montos con el ojo de Resumen o Ahorro.'); return Promise.resolve(null); }
     return new Promise(done => {
       const box = el('dialog', '', 'sheet'), top = el('div', '', 'top'), cancel = el('button', 'Cancelar'), ok = el('button', yes, 'main'), card = el('div', '', 'card'), error = el('p', '', 'note late');
       const end = value => { box.close(); box.remove(); done(value); };
@@ -846,14 +846,17 @@
     $(id).append(svg(Icons.ui[id]));
     $(id).onclick = () => { $('month').selectedIndex += step; render(); };
   }
+  const eyes = document.querySelectorAll('.eye');
   function renderEye() {
-    $('eye').replaceChildren(svg(veil ? Icons.ui.eyeOff : Icons.ui.eye));
-    $('eye').setAttribute('aria-label', veil ? 'Mostrar montos' : 'Ocultar montos'); $('eye').title = veil ? 'Mostrar montos' : 'Ocultar montos';
+    for (const b of eyes) {
+      b.replaceChildren(svg(veil ? Icons.ui.eyeOff : Icons.ui.eye));
+      b.title = veil ? 'Mostrar montos' : 'Ocultar montos'; b.setAttribute('aria-label', b.title);
+    }
   }
-  $('eye').onclick = () => {
+  eyes.forEach(b => { b.onclick = () => {
     veil = data.settings.hidden = !veil;
     renderBudgets(); render(); save();
-  };
+  }; });
   $('add').append(svg(Icons.ui.add)); $('add').onclick = run(addManual);
   $('addAccount').onclick = run(() => editAccount());
   $('excel').onclick = run(downloadExcel);
@@ -886,7 +889,7 @@
     };
     const s = data.settings, note = () => {
       const all = Object.values(s.budgets).reduce((a, b) => a + b, 0);
-      $('budgetNote').textContent = `Te avisa en Resumen desde el 80% del límite.${all && !veil ? ` Tus límites por categoría suman ${money(all)}.` : ''}`;
+      $('budgetNote').textContent = `Te avisa en Resumen desde el 80% del límite.${all && !veil ? ` Tus límites por categoría suman ${money(all)}.` : ''}${veil ? ' Para editarlos, muestra los montos con el ojo de Resumen.' : ''}`;
     };
     $('budgets').replaceChildren(row('Total del mes', () => s.limit, v => { s.limit = v; }),
       ...CATEGORIES.map(cat => row(cat, () => s.budgets[cat], v => { if (v) s.budgets[cat] = v; else delete s.budgets[cat]; })));

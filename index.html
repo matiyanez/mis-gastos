@@ -9,7 +9,6 @@
 <body>
   <header>
     <h1 id="title">Resumen</h1>
-    <button id="eye" class="round"></button>
     <div id="period">
       <button id="prev" class="round" aria-label="Mes anterior"></button>
       <select id="month" aria-label="Mes"></select>
@@ -22,7 +21,7 @@
     <section data-tab="home">
       <div class="card hero">
         <small id="totalLabel">Gastado</small>
-        <p id="total">$0</p>
+        <div class="sum"><p id="total">$0</p><button class="eye round"></button></div>
         <div id="meter" hidden><i></i></div>
         <p id="saving"></p>
         <p id="after"></p>
@@ -51,7 +50,7 @@
     <section data-tab="saving" hidden>
       <div class="card hero">
         <small>Ahorro total</small>
-        <p id="savedTotal" class="amount">$0</p>
+        <div class="sum"><p id="savedTotal" class="amount">$0</p><button class="eye round"></button></div>
         <p id="savedInfo"></p>
       </div>
       <h2>Dónde está</h2>
