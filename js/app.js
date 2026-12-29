@@ -611,10 +611,11 @@
     $('savedInfo').textContent = info.join(' ') || 'Agrega lo que tienes en cuentas e inversiones.';
 
     $('accounts').replaceChildren(...[...accounts].sort((a, b) => b.amount - a.amount).map(a => {
-      const li = el('li'), row = el('button', '', 'item'), box = el('div'), old = (new Date(day) - new Date(a.date)) / 864e5 > 31;
-      const date = new Date(a.date + 'T12:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'long' });
-      box.append(el('strong', a.name), el('small', [a.variable && 'Valor variable', `${old ? 'Sin actualizar desde el' : 'Al'} ${date}`].filter(Boolean).join(' · '), old ? 'late' : ''));
-      row.append(box, el('b', veil ? share(a.amount, total) : money(a.amount))); row.onclick = run(() => editAccount(a)); li.append(row);
+      const li = el('li'), row = el('button'), box = el('div'), old = (new Date(day) - new Date(a.date)) / 864e5 > 31;
+      const date = `${Number(a.date.slice(8))} ${short(a.date.slice(0, 7))}`, part = share(a.amount, total);
+      row.style.background = `var(--c${accounts.indexOf(a) % 5 + 1})`; // el color sigue a la cuenta, no a su lugar
+      box.append(el('strong', a.name), el('small', [!veil && total > 0 && part, old ? `actualizar (${date})` : `al ${date}`].filter(Boolean).join(' · ')));
+      row.append(box, el('b', veil ? part : money(a.amount))); row.onclick = run(() => editAccount(a)); li.append(row);
       return li;
     }));
     if (!accounts.length) $('accounts').append(el('li', 'Aún no agregas ninguna.', 'empty'));
