@@ -101,3 +101,8 @@ test('restaurar un respaldo vuelve a leer los correos que le faltan, sin repetir
   assert.equal(g.run.syncNow(SINCE).added, 0);
   assert.deepEqual(Object.keys(g.run.loadData(-1).gmail), ['prueba@example.com']);
 });
+
+test('Codigo.gs no usa sintaxis que el editor de Apps Script rechaza', () => {
+  const code = build()['Codigo.gs'];
+  for (const bad of ['??=', '||=', '&&=']) assert.ok(!code.includes(bad), bad);
+});

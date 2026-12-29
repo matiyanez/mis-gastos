@@ -449,7 +449,7 @@
     for (const { t, cat } of rows) {
       const key = norm(t.merchant);
       if (t.type !== 'gasto' || t.installment || t.date > date || [INTERNAL, 'Comisiones bancarias'].includes(cat) || dismissed.includes(key) || (fixed || []).some(f => f.key === key)) continue;
-      (groups[key] ??= []).push(t);
+      (groups[key] = groups[key] || []).push(t);
     }
     for (const [key, list] of Object.entries(groups)) {
       list.sort((a, b) => b.date.localeCompare(a.date));
