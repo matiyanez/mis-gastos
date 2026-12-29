@@ -6,7 +6,7 @@
   const $ = id => document.getElementById(id);
   // Modo discreto (el ojo): todo monto pasa por money(), que lo tapa; donde sirve se muestra un porcentaje.
   let veil; // la elección de esta sesión manda, aunque se recarguen o restauren los datos
-  const HIDDEN = '•••';
+  const HIDDEN = '****';
   const money = n => veil ? HIDDEN : (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('es-CL');
   const share = (n, of) => of > 0 ? Math.round(n / of * 100) + '%' : HIDDEN;
   const fill = (input, n) => { input.disabled = !!veil; input.value = !n ? '' : veil ? HIDDEN : n.toLocaleString('es-CL'); };
