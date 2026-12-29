@@ -14,7 +14,7 @@
   function setData(d) {
     Object.keys(data).forEach(k => delete data[k]);
     Object.assign(data, { tx: [], seen: [] }, d);
-    data.settings = { clientId: '', ownNames: [], learned: {}, budgets: {}, incomes: {}, distinct: [], fixed: [], limit: 0, accounts: [], monthly: 0, funds: [], notSubs: [], ...data.settings };
+    data.settings = { clientId: '', ownNames: [], learned: {}, budgets: {}, incomes: {}, distinct: [], fixed: [], limit: 0, accounts: [], monthly: 0, funds: [], notSubs: [], names: {}, ...data.settings };
     veil ??= data.settings.hidden; data.settings.hidden = !!veil;
     data.updated = { gmail: {}, statement: {}, ...data.updated }; // última carga correcta de cada fuente
   }
@@ -298,8 +298,9 @@
   const TABS = { home: 'Resumen', moves: 'Movimientos', saving: 'Ahorro', settings: 'Ajustes' };
   const monthName = m => { const t = new Date(m + '-15T12:00').toLocaleDateString('es-CL', { month: 'long', year: 'numeric' }).replace(' de ', ' '); return t[0].toUpperCase() + t.slice(1); };
   const dayName = d => { const t = new Date(d + 'T12:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' }); return t[0].toUpperCase() + t.slice(1); };
-  // Nombre legible: sin el prefijo del medio de pago ni todo en mayúsculas.
-  function pretty(name) {
+  // Nombre legible: el que elegiste, o el del banco sin el prefijo del medio de pago ni todo en mayúsculas.
+  const pretty = name => data.settings.names[norm(name)] || tidy(name);
+  function tidy(name) {
     const t = name.replace(/^(merpago|payu|dl|dein)\s*\*\s*/i, '').trim() || name;
     return t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s.*\/-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()) : t[0].toUpperCase() + t.slice(1);
   }
@@ -316,6 +317,7 @@
   function pick(name) {
     const section = document.querySelector(`[data-pick="${name}"]`).closest('section');
     section.querySelectorAll('[data-pick]').forEach(b => b.setAttribute('aria-pressed', b.dataset.pick === name));
+    if (section.dataset.tab === 'home') $('spent').classList.toggle('slim', name !== 'now'); // fuera de Este mes, solo el total
     section.querySelectorAll('[data-part]').forEach(x => { x.hidden = x.dataset.part !== name; });
   }
   function openCategory(cat) { onlyCat = cat; $('search').value = ''; render(); show('moves'); }
@@ -339,7 +341,6 @@
     const list = counted.filter(x => x.t.date.startsWith(month)).sort((a, b) => b.t.date.localeCompare(a.t.date));
     const spend = list.filter(x => x.cat !== INTERNAL);
     const total = spend.reduce((s, x) => s + x.t.amount, 0);
-    $('totalLabel').textContent = month ? `Gastado en ${monthName(month).split(' ')[0].toLowerCase()}` : 'Gastado';
     $('total').textContent = money(total);
     document.querySelector('[data-pick=now]').textContent = !month || month === thisMonth ? 'Este mes' : $('monthName').textContent.split(' ')[0];
     const live = month === thisMonth, fixed = live ? fixedStatus(data.settings.fixed, spend.map(x => x.t), month) : [];
@@ -695,7 +696,7 @@
 
   // ---------- Formularios ----------
   // Devuelve los valores, 'quitar' o null si se cancela.
-  function form(title, fields, { yes = 'Guardar', remove } = {}) {
+  function form(title, fields, { yes = 'Guardar', remove, hint } = {}) {
     if (veil && Object.values(fields).some(f => f.numeric && !f.max && f.value)) { status('Para editar, muestra los montos con el ojo de Resumen o Ahorro.'); return Promise.resolve(null); }
     return new Promise(done => {
       const box = el('dialog', '', 'sheet'), top = el('div', '', 'top'), cancel = el('button', 'Cancelar'), ok = el('button', yes, 'main'), card = el('div', '', 'card'), error = el('p', '', 'note late');
@@ -719,7 +720,7 @@
         end(out);
       };
       cancel.onclick = () => end(null); box.oncancel = () => end(null);
-      top.append(el('h3', title), cancel); box.append(top, card, error, ok);
+      top.append(el('h3', title), cancel); box.append(top, card, ...(hint ? [el('p', hint, 'note')] : []), error, ok);
       if (remove) { const b = el('button', remove, 'row danger'); b.onclick = () => end('quitar'); box.append(b); }
       document.body.append(box); box.showModal(); cancel.focus();
     });
@@ -827,6 +828,16 @@
       select.onchange = () => { if (select.value) t.split = Number(select.value); else delete t.split; showPer(); save(); render(); };
       const right = el('span', '', 'line'); right.style.alignItems = 'center'; right.append(per, select); label.append(right); extra.append(label);
     }
+    const rename = el('button', 'Cambiar nombre', 'row link');
+    rename.onclick = run(async () => {
+      end();
+      const key = norm(t.merchant), original = tidy(t.merchant);
+      const v = await form('Cambiar nombre', { name: { label: 'Nombre', value: pretty(t.merchant), placeholder: original, optional: true } }, { hint: `Se verá así en todos los movimientos de ${original}. Déjalo vacío para volver al nombre original.` });
+      if (!v) return;
+      if (v.name && v.name !== original) data.settings.names[key] = v.name.slice(0, 60); else delete data.settings.names[key];
+      render(); status('Nombre guardado.'); await save();
+    });
+    extra.append(rename);
     fixed.onclick = run(async () => { end(); await editFixed(norm(t.merchant), pretty(t.merchant), t.amount, Number(t.date.slice(8))); });
     if (cat !== INTERNAL && !t.installment && t.type !== 'devolucion') extra.append(fixed);
     if (t.origin === 'a mano') {
@@ -846,19 +857,20 @@
     const income = month && incomeFor(data.settings.incomes, month);
     $('meter').hidden = !income;
     fill($('income'), income?.amount);
-    const lines = [];
+    const lines = [], stats = [], left = income && income.amount - total;
+    if (income) stats.push([left < 0 ? 'Sobre tu ingreso' : income.estimated ? 'Queda de ingreso estimado' : 'Queda de tu ingreso', veil ? share(Math.abs(left), income.amount) : money(Math.abs(left)), left < 0]);
     if (live && live.pending) lines.push(`Por pagar este mes: ${money(live.pending)}${income ? `. Te quedarían ${money(income.amount - total - live.pending)}` : ''}.`);
     if (live && total) {
       const { end, daysLeft } = forecast({ total, ...live, date: today() }), cap = data.settings.limit, most = Math.min(income?.amount ?? Infinity, cap || Infinity), free = most < Infinity ? most - total - live.pending : 0;
-      if (Number(today().slice(8)) >= 5) lines.push(`A este paso terminarás el mes en ${money(end)}.`); // antes hay muy pocos días para estimar
-      if (free > 0) lines.push(`Puedes gastar ${money(Math.floor(free / daysLeft))} por día${cap && most === cap ? ' sin pasar tu límite' : ''}.`);
+      if (Number(today().slice(8)) >= 5) (free > 0 ? lines.push(`A este paso terminarás el mes en ${money(end)}.`) : veil || stats.push(['Cierre estimado', money(end)])); // antes hay muy pocos días para estimar
+      if (free > 0 && !veil) stats.push(['Puedes gastar por día', money(Math.floor(free / daysLeft))]);
     }
     $('after').textContent = veil ? '' : lines.join('\n');
+    $('stats').replaceChildren(...stats.map(([name, value, bad]) => { const box = el('div'); box.append(el('small', name), el('b', value, bad ? 'late' : '')); return box; }));
     if (!income) return void ($('saving').textContent = 'Anota tus ingresos del mes para ver cuánto te queda.');
     $('meter').className = total > income.amount ? 'over' : '';
     $('meter').firstChild.style.width = Math.min(100, total / income.amount * 100) + '%';
-    const left = income.amount - total;
-    $('saving').textContent = (veil ? `Gastaste el ${share(total, income.amount)} de tus ingresos` : left >= 0 ? `Te quedan ${money(left)} (${Math.round(left / income.amount * 100)}% de tus ingresos)` : `Gastaste ${money(-left)} más de lo que ingresó`) +
+    $('saving').textContent = `Gastaste el ${share(total, income.amount)} de tus ingresos` +
       (income.estimated ? '. Ingreso estimado: el menor de tus últimos 3 meses anotados.' : '');
   }
 
@@ -929,7 +941,6 @@
     return b;
   }));
   document.querySelectorAll('[data-pick]').forEach(b => { b.onclick = () => pick(b.dataset.pick); });
-  $('monthBox').insertBefore(svg(Icons.ui.down), $('month'));
   $('allCats').onclick = () => { allCats = !allCats; render(); };
   $('overs').onclick = () => { allCats = true; render(); $('catsTitle').scrollIntoView({ behavior: 'smooth' }); };
   $('confirm').onclick = () => openCategory(UNCONFIRMED);

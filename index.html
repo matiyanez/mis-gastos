@@ -12,8 +12,8 @@
   <header>
     <h1 id="title">Resumen</h1>
     <div id="period">
-      <label id="monthBox"><span id="monthName"></span><select id="month" aria-label="Mes"></select></label>
       <button id="prev" class="step" aria-label="Mes anterior"></button>
+      <label id="monthBox"><span id="monthName"></span><select id="month" aria-label="Mes"></select></label>
       <button id="next" class="step" aria-label="Mes siguiente"></button>
       <button id="add" class="round" aria-label="Agregar gasto o devolución"></button>
     </div>
@@ -21,14 +21,15 @@
 
   <main>
     <section data-tab="home">
-      <div class="hero">
-        <small id="totalLabel">Gastado</small>
-        <div class="sum"><p id="total">$0</p><button class="eye round"></button></div>
-        <p id="limitLine"></p>
-        <div id="pace"></div>
-      </div>
       <div class="seg" role="group" aria-label="Ver">
         <button data-pick="now">Este mes</button><button data-pick="past">Historial</button><button data-pick="next">Próximos</button>
+      </div>
+      <div id="spent" class="hero">
+        <small>Gastado</small>
+        <div class="sum"><p id="total">$0</p><button class="eye round"></button></div>
+        <p id="limitLine"></p>
+        <div id="stats"></div>
+        <div id="pace"></div>
       </div>
       <div data-part="now">
         <div id="files"></div>
